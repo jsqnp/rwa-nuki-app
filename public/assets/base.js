@@ -60,7 +60,7 @@ window.App = (function () {
                 location.reload();
                 return new Promise(() => {});
             }
-            const text = (data && data.message) || 'Der Server antwortet nicht richtig. Versuche es in einer Minute nochmals.';
+            const text = (data && data.message) || 'Der Server antwortet nicht richtig (HTTP ' + response.status + '). Versuche es in einer Minute nochmals.';
             throw Object.assign(new Error(text), { code: data && data.error });
         }
         return data;
@@ -69,11 +69,11 @@ window.App = (function () {
     /** Fragt den Server. Bei einem Fehler enthält error.message einen Satz für die Anzeige. */
     const api = (parameters) => request(parameters, { headers: { Accept: 'application/json' } });
 
-    /** Löst etwas aus oder ändert etwas. */
+    /** Löst etwas aus oder ändert etwas. data braucht es nur für Einstellungen. */
     const send = (parameters, data) => request(parameters, {
         method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': boot.csrf },
-        body: JSON.stringify(data || {}),
+        headers: { Accept: 'application/json', 'X-CSRF-Token': boot.csrf, ...(data ? { 'Content-Type': 'application/json' } : {}) },
+        body: data ? JSON.stringify(data) : undefined,
     });
 
     // Immer Schweizer Zeit zeigen: Es geht um die Zeit beim Schloss.

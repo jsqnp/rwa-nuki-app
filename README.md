@@ -94,6 +94,7 @@ Die Anleitung steht auch in der App unter **Profil**.
 - **Zustand „Unbekannt“ oder fehlende Batterie:** Unter **Admin, Einstellungen** steht bei „Funktioniert alles?“ der Grund.
 - **„Kein Zugriff“, obwohl die Rolle stimmt:** In `privat/config.php` die Zeile `define('DEBUG_ROLES_ENABLED', true);` eintragen. Dann zeigt `debug-roles.php` der angemeldeten Person ihre Rollen und die Regeln. Danach wieder auf `false`.
 - **Der Zustand hinkt nach:** Die App fragt Nuki höchstens alle 30 Sekunden, weil Nuki darum bittet. Nach dem Öffnen oder Schliessen fragt sie sofort. Ein Tipp auf „Stand“ aktualisiert.
+- **„HTTP 403“ beim Speichern oder Einrichten:** Die Firewall des Webservers hat die Anfrage blockiert, oft heisst sie „ModSecurity“. Bitte den Support deines Hostings, die Domain von der Regel auszunehmen, die anschlägt.
 - **„Die Einstellungen der App lassen sich nicht lesen“:** Die Datei `privat/data/settings.php` ist beschädigt. Der vorherige Stand liegt daneben in `settings-vorher.php`: diese Datei in `settings.php` umbenennen.
 
 ## Für Fortgeschrittene

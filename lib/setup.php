@@ -136,7 +136,7 @@ function saveMidataAccess(array $input) {
         return is_string($input[$name] ?? null) ? trim($input[$name]) : '';
     };
     $name = cleanAppName($text('name'));
-    $site = $text('site');
+    $site = midataSites()[$text('site')]['address'] ?? null;
     $clientId = $text('client_id');
     // Leer heisst: das gespeicherte Secret behalten.
     $clientSecret = $text('client_secret') !== '' ? $text('client_secret') : (string)setting('HITOBITO_CLIENT_SECRET', '');
@@ -144,7 +144,7 @@ function saveMidataAccess(array $input) {
     if ($name === '') {
         return 'Gib der App einen Namen.';
     }
-    if (!isset(midataSites()[$site])) {
+    if ($site === null) {
         return 'Wähle die MiData aus.';
     }
     if (!preg_match('/^[\x21-\x7E]{1,200}$/D', $clientId) || !preg_match('/^[\x21-\x7E]{1,200}$/D', $clientSecret)) {
@@ -168,10 +168,18 @@ function saveMidataAccess(array $input) {
     ], 'Einrichtung: Zugang zur MiData gespeichert');
 }
 
-/** Auswahl der MiData. Steht in der config.php eine andere Adresse, kommt sie dazu. */
+/**
+ * Auswahl der MiData, zum Beispiel ['db.scout.ch' => ['address' => 'https://db.scout.ch', 'label' => 'MiData']].
+ * Das Formular schickt nur den Teil ohne https://, weil manche Webserver ganze Adressen als Angriff blockieren.
+ * Steht in der config.php eine andere Adresse, kommt sie dazu.
+ */
 function midataSites() {
-    $current = midataUrl('');
-    return MIDATA_SITES + [$current => preg_replace('#^https?://#', '', $current)];
+    $sites = [];
+    foreach (MIDATA_SITES + [midataUrl('') => null] as $address => $label) {
+        $host = preg_replace('#^https?://#', '', $address);
+        $sites[$host] = ['address' => $address, 'label' => $label ?? $host];
+    }
+    return $sites;
 }
 
 /** Die Adresse, an die MiData nach dem Login zurückschickt. Sie muss genau so in der MiData stehen. */

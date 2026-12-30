@@ -116,8 +116,8 @@ renderPageStart('App einrichten', 'view-setup');
         </label>
         <label class="field">MiData
             <select name="site">
-                <?php foreach (midataSites() as $address => $label): ?>
-                    <option value="<?= e($address) ?>"<?= $address === (string)($_POST['site'] ?? midataUrl('')) ? ' selected' : '' ?>><?= e($label) ?></option>
+                <?php foreach (midataSites() as $host => $site): ?>
+                    <option value="<?= e($host) ?>"<?= $host === ($_POST['site'] ?? null) || (!isset($_POST['site']) && $site['address'] === midataUrl('')) ? ' selected' : '' ?>><?= e($site['label']) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
