@@ -1,2 +1,7 @@
-config.php
-cache/
+privat/*
+!privat/.htaccess
+dev/data-*/
+dev/privat-*/
+dev/nuki.local.php
+deploy.conf
+backups/

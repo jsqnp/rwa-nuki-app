@@ -1,0 +1,1076 @@
+/*
+ * Gestaltung der App.
+ *
+ * Crème und warmes Braun-Orange wie in der ersten Version der App, Gelb aus dem Wappen der Pfadi Chutze.
+ * Das Schloss: offen = grün, geschlossen = dunkles Ziegelrot. Knöpfe und Log benutzen die gleichen Farben.
+ * Alle Farben stehen hier oben und lassen sich hier ändern.
+ */
+
+@font-face {
+    font-family: "Signika";
+    src: url("fonts/signika.woff2") format("woff2");
+    font-weight: 300 700;
+    font-display: swap;
+}
+
+:root {
+    --open: #2f7a43;      /* Schloss offen */
+    --closed: #a03a28;    /* Schloss geschlossen */
+    --accent: #a3660f;    /* Anmelden, aktives Menü */
+    --highlight: #f0cf9c;
+    --yellow: #ffd100;    /* Licht im Schlüsselloch */
+    --bar: #3d2f22;       /* Streifen hinter Uhr und Akku des Handys */
+    --red: #b2412d;
+    --green: #2f7a43;
+    --focus: #1f6fb2;
+
+    --paper: #f7f2eb;
+    --ink: #2e2a26;
+    --muted: #6b6057;
+    --line: #dfcdb8;
+    --grey: #dccfbf;
+    --field: #fffdfa;
+    --field-line: #94826d;
+
+    --side: 20px;
+    --tabs-height: 62px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --accent: #d08f34;
+        --highlight: #6b4a1f;
+        --red: #ff9280;
+        --green: #7bcf90;
+        --focus: #8cc6f5;
+
+        --paper: #1f1a16;
+        --ink: #f5ede3;
+        --muted: #bcae9f;
+        --line: #4a3e34;
+        --grey: #3d342c;
+        --field: #2b241f;
+        --field-line: #8d7d6d;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    height: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    height: 100%;
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 1.0625rem/1.45 "Signika", system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Auf dem iPhone sind Uhr und Akku in der installierten App immer weiss. */
+body::before {
+    content: "";
+    position: fixed;
+    z-index: 1;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top);
+    background: var(--bar);
+}
+
+[hidden] {
+    display: none !important;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ul {
+    margin: 0;
+    padding: 0;
+}
+
+p {
+    text-wrap: pretty;
+}
+
+a {
+    color: inherit;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    touch-action: manipulation;
+}
+
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+}
+
+.icon-library {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+.icon {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.only-for-screenreaders {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Knöpfe -------------------------------------------------------------- */
+
+.button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    padding: 10px 18px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.button-open {
+    background: var(--open);
+    color: #fff;
+}
+
+.button-close {
+    background: var(--closed);
+    color: #fff;
+}
+
+.button-main {
+    background: #a3660f;
+    color: #fff;
+}
+
+.button-quiet {
+    background: transparent;
+    border-color: var(--line);
+    color: inherit;
+}
+
+.button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.button:disabled {
+    cursor: default;
+    opacity: 0.35;
+}
+
+.button.is-running {
+    opacity: 1;
+}
+
+/* Anmelden und "Kein Zugriff" ------------------------------------------ */
+
+.gate {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 32px) var(--side) calc(env(safe-area-inset-bottom) + 20px);
+}
+
+.gate-keyhole {
+    flex: 1 1 200px;
+    width: 100%;
+    min-height: 140px;
+    max-height: 300px;
+    margin: auto 0;
+    fill: var(--accent);
+}
+
+.gate-text {
+    display: grid;
+    gap: 14px;
+}
+
+.gate h1 {
+    font-size: clamp(2.4rem, 12vw, 3.4rem);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.gate-subtitle {
+    margin-top: -6px;
+    color: var(--muted);
+}
+
+.gate-message {
+    color: var(--red);
+}
+
+.gate .button {
+    margin-top: 6px;
+}
+
+.gate .button-quiet {
+    margin-top: 0;
+}
+
+.credits {
+    margin-top: 28px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+}
+
+.noscript {
+    position: fixed;
+    inset: auto 0 0;
+    padding: 16px var(--side);
+    background: var(--bar);
+    color: #fff;
+}
+
+/* Aufbau der App: Inhalt oben, Menü unten ------------------------------- */
+
+.view-app {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100vh;
+    height: 100dvh;
+}
+
+.screen {
+    min-height: 0;
+}
+
+.view {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.page,
+.controls,
+.tabs {
+    width: 100%;
+    max-width: 34rem;
+    margin: 0 auto;
+}
+
+.tabs {
+    display: flex;
+    max-width: none;
+    justify-content: center;
+    padding: 0 6px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+}
+
+.tabs a {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    max-width: 8.5rem;
+    height: var(--tabs-height);
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.tabs .icon {
+    width: 52px;
+    height: 28px;
+    padding: 2px 14px;
+    border-radius: 14px;
+}
+
+.tabs a[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.tabs a[aria-current] .icon {
+    background: var(--highlight);
+    color: var(--ink);
+}
+
+/* Schloss --------------------------------------------------------------- */
+
+.lock-view {
+    display: flex;
+    flex-direction: column;
+}
+
+.hero {
+    /* Mitte des Schlüssellochs. app.js trägt die genauen Werte ein. */
+    --light-x: 50%;
+    --light-y: 40%;
+    position: relative;
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-rows: auto minmax(90px, 1fr) auto;
+    container-type: inline-size;
+    min-height: 330px;
+    padding: calc(env(safe-area-inset-top) + 16px) var(--side) 18px;
+    overflow: hidden;
+    background: var(--closed);
+    color: #fff;
+}
+
+/* Beim Öffnen breitet sich das Grün vom Schlüsselloch her aus. */
+.hero-light {
+    position: absolute;
+    inset: 0;
+    background: var(--open);
+    clip-path: circle(0 at var(--light-x) var(--light-y));
+    transition: clip-path 0.5s cubic-bezier(0.55, 0, 0.25, 1);
+}
+
+.hero-keyhole {
+    position: absolute;
+    inset: 0;
+    grid-row: 2 / 3; /* nur zwischen Kopfzeile und Text */
+    margin: auto;
+    height: min(80%, 210px);
+    aspect-ratio: 5 / 7;
+    fill: var(--yellow);
+    transform-origin: 50% 30%;
+    transition: transform 0.4s;
+}
+
+.hero-top,
+.hero-bottom {
+    position: relative;
+}
+
+.hero-top {
+    grid-row: 1;
+}
+
+.hero-bottom {
+    grid-row: 3;
+}
+
+.hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.hero h1 {
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.stand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin: -8px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 1rem;
+    opacity: 0.8;
+    cursor: pointer;
+}
+
+.stand .icon {
+    width: 17px;
+    height: 17px;
+    stroke-width: 2.2;
+}
+
+.stand[aria-busy="true"] .icon {
+    animation: turn 0.9s linear infinite;
+}
+
+.battery {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 1.125rem;
+    font-weight: 500;
+    line-height: 1.65rem;
+    white-space: nowrap;
+}
+
+.battery-icon {
+    width: 28px;
+    height: 14px;
+}
+
+.battery-case,
+.battery-tip {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.battery-level {
+    fill: currentColor;
+}
+
+.state {
+    font-size: clamp(2.6rem, 15.5vw, 4rem);
+    font-size: clamp(2.6rem, 16.4cqi, 4.75rem); /* so gross, wie "Geschlossen" Platz hat */
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.01em;
+}
+
+.last {
+    min-height: 1.45em;
+    margin-top: 6px;
+    font-size: 1.125rem;
+    line-height: 1.35;
+}
+
+/* Grün, bis das Schloss wirklich zu ist. */
+.hero[data-state="unlocked"] .hero-light,
+.hero[data-state="closing"] .hero-light {
+    clip-path: circle(150% at var(--light-x) var(--light-y));
+}
+
+/* "Offen" ist die Ausnahme und darf auffallen. */
+.hero[data-state="unlocked"] .state {
+    font-size: clamp(4.5rem, 26vw, 7rem);
+    font-size: clamp(4.5rem, min(29cqi, 20vh), 9rem);
+    line-height: 0.9;
+}
+
+.hero[data-state="opening"] .hero-keyhole,
+.hero[data-state="closing"] .hero-keyhole {
+    animation: breathe 0.8s ease-in-out infinite alternate;
+}
+
+.hero[data-state="loading"] {
+    background: var(--bar);
+}
+
+.hero[data-state="loading"] .hero-keyhole {
+    opacity: 0.35;
+}
+
+/* Keine Farbe, wenn niemand weiss, wie das Schloss steht. */
+.hero[data-state="unknown"],
+.hero[data-state="offline"] {
+    background: var(--grey);
+    color: var(--ink);
+}
+
+.hero[data-state="unknown"] .hero-keyhole,
+.hero[data-state="offline"] .hero-keyhole {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 3;
+    stroke-dasharray: 7 6;
+    opacity: 0.55;
+}
+
+/* Absperrband, nur bei einer Störung am Schloss */
+.hero[data-state="blocked"] {
+    padding-bottom: 38px;
+}
+
+.hero[data-state="blocked"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 20px;
+    background: repeating-linear-gradient(135deg, var(--yellow) 0 16px, #000 16px 32px);
+}
+
+@keyframes breathe {
+    from { transform: scale(1); }
+    to { transform: scale(1.2); }
+}
+
+@keyframes turn {
+    to { transform: rotate(360deg); }
+}
+
+.controls {
+    flex: none;
+    padding: 16px var(--side) 14px;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.buttons .button {
+    min-height: 72px;
+    font-size: 1.375rem;
+}
+
+.hint {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 1rem;
+}
+
+.notice {
+    margin-bottom: 12px;
+    padding: 2px 0 2px 14px;
+    border-left: 5px solid var(--accent);
+}
+
+.notice-error {
+    border-left-color: var(--red);
+}
+
+.notice strong {
+    display: block;
+    font-weight: 600;
+}
+
+/* Seiten: Verlauf, Admin, Profil ----------------------------------------- */
+
+.page {
+    padding: calc(env(safe-area-inset-top) + 26px) var(--side) 36px;
+}
+
+.page h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.page h2 {
+    margin-top: 32px;
+    font-size: 1.1875rem;
+    font-weight: 600;
+}
+
+.intro {
+    margin-top: 8px;
+    color: var(--muted);
+}
+
+.segments {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    margin-top: 16px;
+    border-bottom: 1px solid var(--line);
+}
+
+.segments button {
+    min-height: 48px;
+    border: 0;
+    padding: 0 4px;
+    border-bottom: 5px solid transparent;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.segments button[aria-pressed="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.log h2 {
+    margin-top: 26px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+}
+
+.log ul {
+    list-style: none;
+}
+
+.entry {
+    display: grid;
+    grid-template-columns: 3.1rem 14px 1fr;
+    gap: 0 12px;
+    align-items: baseline;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.entry time {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Grüner Ring = geöffnet, roter Punkt = geschlossen, grau = nicht bestätigt, Kreuz = hat nicht geklappt */
+.mark {
+    align-self: start;
+    width: 14px;
+    height: 14px;
+    margin-top: 5px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+}
+
+.entry[data-action="unlock"] .mark {
+    border: 4px solid var(--green);
+}
+
+.entry[data-action="lock"] .mark {
+    border-color: var(--closed);
+    background: var(--closed);
+}
+
+.entry[data-result="open"] .mark {
+    border: 2px dashed var(--muted);
+    background: none;
+}
+
+.entry[data-result="failed"] .mark {
+    border: 0;
+    border-radius: 0;
+    background:
+        linear-gradient(45deg, transparent 42%, var(--red) 42% 58%, transparent 58%),
+        linear-gradient(-45deg, transparent 42%, var(--red) 42% 58%, transparent 58%);
+}
+
+.entry strong {
+    font-weight: 600;
+}
+
+.entry small {
+    display: block;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.entry[data-result="failed"] .reason {
+    color: var(--red);
+}
+
+.empty {
+    margin-top: 28px;
+}
+
+.more {
+    width: 100%;
+    margin-top: 20px;
+    font-size: 1.0625rem;
+}
+
+.checks {
+    list-style: none;
+}
+
+.checks li {
+    display: grid;
+    grid-template-columns: 22px 1fr;
+    gap: 0 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.checks svg {
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.checks .is-bad svg {
+    stroke: var(--red);
+}
+
+.checks strong {
+    font-weight: 600;
+}
+
+.checks p {
+    margin-top: 4px;
+}
+
+.facts {
+    margin-top: 18px;
+}
+
+.facts div {
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+    color: var(--muted);
+    font-size: 1rem;
+}
+
+.facts dd {
+    overflow-wrap: anywhere;
+}
+
+.page h2 + p,
+.install .button {
+    margin-top: 8px;
+}
+
+.install .button {
+    width: 100%;
+    margin-top: 14px;
+}
+
+.page > .button-quiet {
+    margin-top: 32px;
+}
+
+.page > .button-quiet + p {
+    margin-top: 18px;
+}
+
+.segments ~ div .intro {
+    margin-top: 16px;
+}
+
+/* Einstellungen und Ersteinrichtung --------------------------------------- */
+
+.page h1:focus {
+    outline: none; /* bekommt den Fokus nur für Screenreader */
+}
+
+.rows {
+    margin-top: 18px;
+    border-top: 1px solid var(--line);
+    list-style: none;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 11px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.row > span:not(.row-mark) {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.row strong {
+    display: block;
+    font-weight: 600;
+}
+
+.row small,
+.choice small,
+.changes small {
+    display: block;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.row > .icon {
+    flex: none;
+    color: var(--muted);
+}
+
+/* In der Einrichtung: leerer Kreis = fehlt noch, Haken = erledigt */
+.row-mark {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--field-line);
+    border-radius: 50%;
+}
+
+.row-mark.is-ok {
+    border: 0;
+}
+
+.row-mark svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.back {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    margin: -14px 0 8px -7px;
+    padding: 0 12px 0 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+}
+
+.choices {
+    margin-top: 6px;
+}
+
+.choice > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.choice input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.choice.is-disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.field {
+    display: block;
+    margin-top: 20px;
+    font-weight: 600;
+}
+
+.field input,
+.field select {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 6px;
+    padding: 10px 14px;
+    border: 2px solid var(--field-line);
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+}
+
+.field input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+.steps {
+    margin: 16px 0 0;
+    padding-left: 1.4em;
+}
+
+.steps li + li {
+    margin-top: 8px;
+}
+
+.steps .facts {
+    margin: 4px 0 12px;
+}
+
+.address {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    -webkit-user-select: all;
+    user-select: all; /* ein Klick markiert alles, zum Kopieren */
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.changes {
+    margin-top: 14px;
+    list-style: none;
+}
+
+.changes li {
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+/* Übersicht direkt unter den drei Reitern: Dort ist schon eine Linie. */
+.segments ~ div .rows {
+    margin-top: 0;
+    border-top: 0;
+}
+
+.view.page#view-einstellung {
+    padding-bottom: 0; /* sonst schaut unter dem Speichern-Knopf die Liste hervor */
+}
+
+#view-einstellung > :last-child {
+    margin-bottom: 36px;
+}
+
+/* Bleibt bei langen Listen unten sichtbar. */
+.actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: 20px;
+    padding: 12px 0;
+    background: var(--paper);
+}
+
+.actions .button {
+    width: 100%;
+}
+
+.remove {
+    margin-top: 12px;
+}
+
+.notice-ok {
+    border-left-color: var(--green);
+}
+
+.page > .notice,
+.page > form,
+#settings > .notice,
+#view-einstellung > .notice,
+#view-einstellung > form {
+    margin-top: 16px;
+}
+
+.rows + .button,
+.page form .button,
+.page p + .button,
+.page .notice + .button,
+.remove .button {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.page form .notice,
+.actions .notice {
+    margin: 14px 0 0;
+}
+
+.actions .notice {
+    margin: 0 0 12px;
+}
+
+.actions .button.button {
+    margin-top: 0;
+}
+
+.setup {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 48px);
+}
+
+.setup > p,
+.setup #setup-list > p {
+    margin-top: 14px;
+}
+
+.setup .button {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.setup .button + .button {
+    margin-top: 12px;
+}
+
+.setup .actions .button {
+    margin-top: 0;
+}
+
+/* Quer gehaltenes Handy und Computer -------------------------------------- */
+
+@media (min-width: 700px) and (min-height: 600px) {
+    .view-app {
+        max-width: 34rem;
+        margin: 0 auto;
+        border-inline: 1px solid var(--line);
+    }
+}
+
+@media (max-height: 480px) {
+    .lock-view {
+        flex-direction: row;
+    }
+
+    .hero {
+        flex: 1 1 55%;
+        min-height: 0;
+    }
+
+    .controls {
+        flex: 1 1 45%;
+        align-self: center;
+        overflow-y: auto;
+        max-height: 100%;
+    }
+
+    .actions {
+        position: static; /* zu wenig Platz für einen festen Knopf */
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0s !important;
+    }
+}
