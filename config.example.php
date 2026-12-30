@@ -1,34 +1,13 @@
 <?php
 // =====================================================================
 // RWA NUKI CONTROL - KONFIGURATION
+//
+// Diese Vorlage nach config.php kopieren und ausfüllen.
+// Einstellungen mit // am Anfang sind freiwillig. Es gilt der Wert, der dort steht.
 // =====================================================================
 
 // ---------------------------------------------------------------------
-// App / Branding
-// ---------------------------------------------------------------------
-define('APP_NAME', 'Chutze RWA');
-define('APP_SUBTITLE', 'MiData Nuki Smart Lock Control');
-define('APP_VERSION', '2026');
-define('APP_AUTHOR', 'Woody');
-define('APP_LOGIN_TEXT', 'Bitte melde dich mit deinem MiData-Account an.');
-define('APP_ACCESS_TEXT', 'Du kannst das Schloss vom Leitenden-Raum jetzt öffnen oder schliessen.');
-define('APP_WARNING_TEXT', 'Hinweis: Verwende die App nur, wenn du persönlich vor Ort bist.');
-define('APP_NO_ACCESS_BADGE', 'no-Access');
-define('APP_NO_ACCESS_TEXT', 'Keine passende Rolle für die konfigurierte Abteilung gefunden.');
-define('APP_STATUS_NOTE', 'Es wird kein Live-Status vom Schloss angezeigt.');
-define('APP_LOGIN_BUTTON_TEXT', 'Mit MiData anmelden');
-define('APP_UNLOCK_BUTTON_TEXT', 'Öffnen');
-define('APP_LOCK_BUTTON_TEXT', 'Schliessen');
-define('APP_LOGOUT_BUTTON_TEXT', 'Logout');
-define('APP_DEBUG_TEXT', 'Debug aktiv');
-define('APP_DEBUG_LINK_TEXT', 'Rollen-Debug öffnen');
-define('APP_USER_SECTION_TITLE', 'Benutzer');
-define('APP_SCOUT_NAME_LABEL', 'Pfadiname');
-define('APP_USERNAME_LABEL', 'Benutzername');
-define('APP_EMAIL_LABEL', 'E-Mail');
-
-// ---------------------------------------------------------------------
-// Midata / Hitobito OAuth2
+// MiData / Hitobito OAuth2
 // ---------------------------------------------------------------------
 define('HITOBITO_CLIENT_ID', 'YOUR_HITOBITO_CLIENT_ID');
 define('HITOBITO_CLIENT_SECRET', 'YOUR_HITOBITO_CLIENT_SECRET');
@@ -38,18 +17,15 @@ define('HITOBITO_DEFAULT_LANGUAGE', 'de');
 
 // ---------------------------------------------------------------------
 // Nuki Web API
+// Der Token braucht diese Rechte: Geräte ansehen, Geräte bedienen,
+// Aktivitätsprotokolle ansehen.
 // ---------------------------------------------------------------------
 define('NUKI_API_TOKEN', 'YOUR_NUKI_API_TOKEN');
 define('NUKI_LOCK_ID', 'YOUR_NUKI_LOCK_ID');
 
 // ---------------------------------------------------------------------
-// Debug
-// Setze für den Normalbetrieb auf false.
-// ---------------------------------------------------------------------
-define('DEBUG_ROLES_ENABLED', false);
-
-// ---------------------------------------------------------------------
-// Zugriffskonfiguration
+// Wer darf das Schloss bedienen?
+// Eine leere Liste bei allowed_roles erlaubt alle Rollen der Gruppe.
 // ---------------------------------------------------------------------
 define('ACCESS_RULES', [
     [
@@ -81,3 +57,52 @@ define('ACCESS_RULES', [
         ],
     ],
 ]);
+
+// ---------------------------------------------------------------------
+// Wer sieht den Admin-Bereich mit dem Log aller Personen?
+// Ohne diese Einstellung: Abteilungsleiter*in, Abteilungsleiter*in Stv,
+// Heimverwalter*in und Materialwart*in der Abteilungen von oben.
+// Mit dieser Einstellung gilt nur noch, was hier steht.
+//
+// Beispiel: alle Mitglieder einer bestimmten MiData-Gruppe. Die Nummer der
+// Gruppe steht in MiData in der Adresszeile, z. B. .../groups/4711
+// ---------------------------------------------------------------------
+// define('ADMIN_RULES', [
+//     [
+//         'name' => 'Log-Verantwortliche',
+//         'layer_group_id' => 4711,
+//         'include_subgroups' => false,
+//         'allowed_roles' => [],
+//     ],
+// ]);
+
+// ---------------------------------------------------------------------
+// Anmeldung und Log
+// ---------------------------------------------------------------------
+// define('SESSION_DAYS', 7);          // So viele Tage ohne Benutzung bleibt man angemeldet (MiData erlaubt normalerweise höchstens 7).
+// define('ROLE_CHECK_MINUTES', 30);   // So oft lädt die App die Rollen neu aus MiData.
+// define('LOG_RETENTION_DAYS', 365);  // Ältere Einträge im Log werden gelöscht.
+// define('DATA_DIR', __DIR__ . '/data');  // Ordner für Log und Anmeldungen, am besten ausserhalb des Webroots.
+
+// ---------------------------------------------------------------------
+// Texte
+// ---------------------------------------------------------------------
+define('APP_NAME', 'Chutze RWA');
+define('APP_SUBTITLE', 'MiData Nuki Smart Lock Control');
+define('APP_VERSION', '2026');
+define('APP_AUTHOR', 'Woody');
+define('APP_LOGIN_TEXT', 'Bitte melde dich mit deinem MiData-Account an.');
+define('APP_LOGIN_BUTTON_TEXT', 'Mit MiData anmelden');
+define('APP_WARNING_TEXT', 'Hinweis: Verwende die App nur, wenn du persönlich vor Ort bist.');
+define('APP_NO_ACCESS_TEXT', 'Keine passende Rolle für die konfigurierte Abteilung gefunden.');
+define('APP_UNLOCK_BUTTON_TEXT', 'Öffnen');
+define('APP_LOCK_BUTTON_TEXT', 'Schliessen');
+define('APP_LOGOUT_BUTTON_TEXT', 'Logout');
+define('APP_USERNAME_LABEL', 'Benutzername');
+define('APP_EMAIL_LABEL', 'E-Mail');
+
+// ---------------------------------------------------------------------
+// Debug: zeigt die geladenen MiData-Rollen auf debug-roles.php.
+// Für den Normalbetrieb auf false lassen.
+// ---------------------------------------------------------------------
+define('DEBUG_ROLES_ENABLED', false);

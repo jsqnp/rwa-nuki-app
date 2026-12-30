@@ -1,5 +1,5 @@
 <?php
-require_once 'app.php';
+require_once __DIR__ . '/app.php';
 
 if (!isDebugRolesEnabled()) {
     http_response_code(404);
@@ -18,6 +18,7 @@ $debugData = getRoleDebugData();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
     <title>Debug Roles</title>
     <style>
         body {
@@ -58,7 +59,7 @@ $debugData = getRoleDebugData();
 <body>
     <div class="box">
         <h1>Rollen-Debug</h1>
-        <p>Diese Seite zeigt die gelieferten MiData-/Hitobito-Rollen, die gematchte Zugriffsregel und die geladene Gruppenhierarchie.</p>
+        <p>Diese Seite zeigt deine Rollen aus MiData, welche Regel passt und zu welchen übergeordneten Gruppen deine Gruppen gehören.</p>
         <p><a href="index.php">← Zurück zur Startseite</a></p>
     </div>
 

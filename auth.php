@@ -1,5 +1,8 @@
 <?php
-require_once 'app.php';
+/*
+ * Anmelden, abmelden und Rollen neu prüfen.
+ */
+require_once __DIR__ . '/app.php';
 
 $action = $_GET['action'] ?? '';
 
@@ -12,19 +15,26 @@ if ($action === 'login') {
         'redirect_uri' => REDIRECT_URI,
         'response_type' => 'code',
         'scope' => 'with_roles groups',
-        'state' => $state
+        'state' => $state,
     ];
 
-    $authUrl = HITOBITO_BASE_URL . '/oauth/authorize?' . http_build_query($params);
-    redirect($authUrl);
+    redirect(HITOBITO_BASE_URL . '/oauth/authorize?' . http_build_query($params));
 }
 
 if ($action === 'logout') {
-    session_unset();
+    endLogin();
+    setcookie(session_name(), '', ['expires' => 1] + sessionCookieOptions());
     session_destroy();
-    redirect('/index.php');
+    redirect(appUrl('index.php'));
+}
+
+// Für Personen ohne Zugriff, die eben erst eine Rolle bekommen haben. Höchstens alle 10 Sekunden.
+if ($action === 'recheck') {
+    if (time() - (int)($_SESSION['roles_checked_at'] ?? 0) >= 10) {
+        keepLoginFresh(true);
+    }
+    redirect(appUrl('index.php'));
 }
 
 http_response_code(400);
-echo '❌ Unbekannte Action';
-?>
+echo 'Unbekannte Action';

@@ -1,0 +1,329 @@
+<?php
+/*
+ * Simuliert MiData und Nuki für lokale Tests. Nie auf den Webserver laden!
+ *
+ * http://localhost:8001 zeigt das Test-Pult: Störungen ein- und ausschalten,
+ * das Schloss von Hand bedienen, jemandem die Rolle wegnehmen.
+ */
+if (PHP_SAPI !== 'cli-server') {
+    http_response_code(404);
+    exit;
+}
+
+date_default_timezone_set('Europe/Zurich');
+
+$people = [
+    1 => ['Anna', 'Muster', 'Akela', 'Abteilungsleiter*in', 12345, 'Test-Abteilung', 'AL: Schloss und Admin-Bereich'],
+    2 => ['Beat', 'Beispiel', 'Balu', 'Einheitsleiter*in', 200, 'Wolfsmeute', 'Leitung in Untergruppe: Schloss, kein Admin-Bereich'],
+    3 => ['Carla', 'Test', 'Chip', 'Pfadi', 200, 'Wolfsmeute', 'falsche Rolle: kein Zugriff'],
+    4 => ['Dario', 'Fremd', 'Dachs', 'Abteilungsleiter*in', 999, 'Andere Abteilung', 'andere Abteilung: kein Zugriff'],
+    5 => ['Eva', 'Panne', 'Elster', 'Einheitsleiter*in', 300, 'Pfaditrupp', 'Störung beim Login: zuerst kein Zugriff, nach 10 Sekunden schon'],
+    6 => ['Fritz', 'Haus', 'Fuchs', 'Heimverwalter*in', 12345, 'Test-Abteilung', 'Heimverwalter: nur Admin-Bereich, kein Schloss'],
+];
+
+// Feste Kennung und italienischer Name, wie im echten MiData
+$roleClasses = [
+    'Abteilungsleiter*in' => ['Group::Abteilung::Abteilungsleitung', 'Capo sezione'],
+    'Einheitsleiter*in' => ['Group::Woelfe::Einheitsleitung', 'Capo muta'],
+    'Heimverwalter*in' => ['Group::Abteilung::Heimverwaltung', 'Amministratore di casa'],
+    'Pfadi' => ['Group::Pfadi::Pfadi', 'Esploratore'],
+];
+
+$switches = [
+    'motor' => 'Motor blockiert',
+    'offline' => 'Schloss offline',
+    'langsam' => 'Schloss antwortet sehr langsam (30 Sekunden)',
+    'batterie' => 'Batterie fast leer',
+    'sensor' => 'Türsensor vorhanden',
+    'tuer' => 'Tür steht offen (braucht den Türsensor)',
+    'ohne_status' => 'Token darf den Zustand nicht lesen',
+    'ohne_log' => 'Token darf das Protokoll nicht lesen',
+    'token' => 'Token ist ungültig',
+    'viele' => 'Nuki meldet „zu viele Anfragen“',
+    'weg' => 'Nuki ist gestört',
+    'abbruch' => 'Befehl kommt an, aber Nuki meldet eine Zeitüberschreitung',
+    'midata' => 'MiData ist gestört',
+    'sprache' => 'MiData liefert die Rollennamen auf Italienisch',
+    'rolle' => 'Allen die Rollen wegnehmen',
+];
+
+// ---------------------------------------------------------------------
+// Zustand des Test-Schlosses
+// ---------------------------------------------------------------------
+
+$stateFile = sys_get_temp_dir() . '/nuki-dev-state.json';
+
+function newWorld() {
+    $log = [];
+    $time = time() - 1800;
+    $past = [
+        [1, 0, 0, 'Nuki Web', 0], [2, 1, 0, '', 0], [1, 255, 0, 'Putzteam', 1], [2, 6, 0, '', 0], [1, 0, 0, 'Woody', 0],
+        [2, 0, 1, 'Nuki Web', 0], [1, 1, 0, '', 0], [2, 2, 0, '', 0],
+    ];
+    for ($i = 0; $i < 75; $i++) {
+        $p = $past[$i % count($past)];
+        $log[] = ['time' => $time, 'action' => $p[0], 'trigger' => $p[1], 'state' => $p[2], 'name' => $p[3], 'source' => $p[4]];
+        $time -= 3600 * (3 + $i % 7);
+    }
+    return ['switches' => [], 'state' => 1, 'pending' => null, 'log' => $log, 'requests' => 0, 'outage' => 0];
+}
+
+function loadWorld() {
+    global $stateFile;
+    $world = json_decode((string)@file_get_contents($stateFile), true);
+    $world = is_array($world) ? $world : newWorld();
+
+    // Läuft gerade eine Bedienung, ist sie nach ein paar Sekunden fertig.
+    $pending = $world['pending'];
+    $duration = !empty($world['switches']['langsam']) ? 30 : 3;
+    if ($pending && time() - $pending['time'] >= $duration) {
+        $blocked = !empty($world['switches']['motor']);
+        $world['state'] = $blocked ? 254 : ($pending['action'] === 1 ? 3 : 1);
+        array_unshift($world['log'], [
+            'time' => $pending['time'] + $duration, 'action' => $pending['action'], 'trigger' => $pending['trigger'],
+            'state' => $blocked ? 1 : 0, 'name' => $pending['name'], 'source' => 0,
+        ]);
+        $world['pending'] = null;
+        saveWorld($world);
+    }
+
+    return $world;
+}
+
+function saveWorld($world) {
+    global $stateFile;
+    file_put_contents($stateFile, json_encode($world), LOCK_EX);
+}
+
+function sendJson($data, $status = 200) {
+    http_response_code($status);
+    header('Content-Type: application/json');
+    echo json_encode($data);
+    exit;
+}
+
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+
+// Mit echtem Schloss im WLAN: Anmelden kann sich nur, wer den Code aus dem Terminal kennt.
+$loginCode = (string)getenv('NUKI_DEV_CODE');
+$host = getenv('NUKI_DEV_HOST') ?: 'localhost';
+if (getenv('NUKI_DEV_REAL') === '1' && $host !== 'localhost' && strlen($loginCode) < 8) {
+    http_response_code(500);
+    exit('Der Code fehlt. Starte die App mit ./dev/start.sh');
+}
+
+/** Einmaliger Wert, mit dem das simulierte MiData eine Person an die App übergibt. */
+function loginTicket($id) {
+    global $loginCode;
+    return 'code-' . $id . ($loginCode === '' ? '' : '-' . hash_hmac('sha256', 'person-' . $id, $loginCode));
+}
+
+$world = loadWorld();
+$on = $world['switches'];
+
+// ---------------------------------------------------------------------
+// Test-Pult
+// ---------------------------------------------------------------------
+
+if ($path === '/') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $do = $_POST['do'] ?? '';
+        if (isset($switches[$do])) {
+            $world['switches'][$do] = empty($on[$do]);
+            if ($do === 'motor' && $world['state'] === 254) {
+                $world['state'] = 1;
+            }
+        } elseif ($do === 'hand') {
+            $world['state'] = $world['state'] === 1 ? 3 : 1;
+            array_unshift($world['log'], ['time' => time(), 'action' => $world['state'] === 1 ? 2 : 1, 'trigger' => 1, 'state' => 0, 'name' => '', 'source' => 0]);
+        } elseif ($do === 'neu') {
+            $world = newWorld();
+        }
+        saveWorld($world);
+        header('Location: /');
+        exit;
+    }
+
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>Test-Pult</title>';
+    echo '<body style="font-family:sans-serif;max-width:560px;margin:32px auto;padding:0 16px"><h1>Test-Pult</h1>';
+    echo '<p>Schloss: <b>' . ($world['pending'] ? 'bewegt sich' : ([1 => 'geschlossen', 3 => 'offen', 254 => 'blockiert'][$world['state']] ?? '?')) . '</b>, Anfragen an Nuki: ' . (int)$world['requests'] . '</p>';
+    echo '<form method="post"><p><button name="do" value="hand">Schloss von Hand drehen</button> <button name="do" value="neu">Alles zurücksetzen</button></p>';
+    foreach ($switches as $key => $label) {
+        echo '<p><button name="do" value="' . $key . '" style="min-width:5em">' . (empty($on[$key]) ? 'aus' : 'EIN') . '</button> ' . htmlspecialchars($label) . '</p>';
+    }
+    echo '</form><p><a href="http://' . htmlspecialchars($host) . ':8000/">Zur App</a></p>';
+    exit;
+}
+
+// ---------------------------------------------------------------------
+// MiData
+// ---------------------------------------------------------------------
+
+if ($path === '/oauth/authorize') {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>Test-MiData</title>';
+    echo '<body style="font-family:sans-serif;max-width:560px;margin:32px auto;padding:0 16px"><h1>Test-MiData</h1>';
+    if ($loginCode !== '') {
+        $given = preg_replace('/\D/', '', (string)($_GET['pin'] ?? ''));
+        if (!hash_equals($loginCode, $given)) {
+            if ($given !== '') {
+                sleep(1);
+                echo '<p><b>Dieser Code stimmt nicht.</b></p>';
+            }
+            echo '<form><input type="hidden" name="state" value="' . htmlspecialchars((string)($_GET['state'] ?? '')) . '">'
+                . '<p><label>Code aus dem Terminal<br><input name="pin" inputmode="numeric" autocomplete="off" autofocus style="font-size:1.5em;width:9em"></label></p>'
+                . '<p><button style="font-size:1.2em">Weiter</button></p></form>';
+            exit;
+        }
+    }
+    echo '<p>Als wer möchtest du dich anmelden?</p>';
+    // Feste Zieladresse, damit hier nichts anderes als die lokale App angesteuert wird.
+    $callback = 'http://' . $host . ':8000/auth/midata/index.php?';
+    foreach ($people as $id => $p) {
+        $url = $callback . http_build_query(['code' => loginTicket($id), 'state' => $_GET['state'] ?? '']);
+        echo '<p><a href="' . htmlspecialchars($url) . '">' . htmlspecialchars("$p[0] $p[1] v/o $p[2]") . '</a><br>' . htmlspecialchars("$p[3], $p[5]. $p[6]") . '</p>';
+    }
+    echo '<p><a href="' . htmlspecialchars($callback . http_build_query(['error' => 'access_denied', 'state' => $_GET['state'] ?? ''])) . '">Abbrechen</a></p>';
+    exit;
+}
+
+$isMidata = strncmp($path, '/oauth/', 7) === 0 || preg_match('#^/de/groups/#', $path);
+if ($isMidata && !empty($on['midata'])) {
+    sendJson(['error' => 'Simulierte Störung'], 503);
+}
+
+if ($path === '/oauth/token') {
+    $isRefresh = ($_POST['grant_type'] ?? '') === 'refresh_token';
+    $given = (string)($isRefresh ? $_POST['refresh_token'] ?? '' : $_POST['code'] ?? '');
+    $isValid = preg_match($isRefresh ? '/^refresh-(\d+)$/D' : '/^code-(\d+)/', $given, $m) && isset($people[(int)$m[1]]);
+    if (!$isValid || (!$isRefresh && !hash_equals(loginTicket((int)$m[1]), $given))) {
+        sleep(1); // Raten lohnt sich nicht.
+        sendJson(['error' => 'invalid_grant'], 400);
+    }
+    if ((int)$m[1] === 5 && !$isRefresh) {
+        $world['outage'] = time();
+        saveWorld($world);
+    }
+    sendJson(['access_token' => 'access-' . $m[1], 'token_type' => 'Bearer', 'expires_in' => 7200, 'refresh_token' => 'refresh-' . $m[1], 'scope' => 'with_roles groups', 'created_at' => time()]);
+}
+
+if ($path === '/oauth/profile' || $isMidata) {
+    $id = preg_match('/^Bearer access-(\d+)$/', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m) ? (int)$m[1] : 0;
+    if (!isset($people[$id])) {
+        sendJson(['error' => 'unauthorized'], 401);
+    }
+}
+
+if ($path === '/oauth/profile') {
+    $p = $people[$id];
+    sendJson([
+        'id' => $id, 'email' => strtolower($p[0]) . '@example.org', 'first_name' => $p[0], 'last_name' => $p[1], 'nickname' => $p[2],
+        'address' => 'Testweg 1', 'birthday' => '1990-01-01', 'language' => 'de',
+        'roles' => empty($on['rolle']) ? [['group_id' => $p[4], 'group_name' => $p[5], 'role_class' => $roleClasses[$p[3]][0], 'role_name' => empty($on['sprache']) ? $p[3] : $roleClasses[$p[3]][1], 'permissions' => []]] : [],
+    ]);
+}
+
+if (preg_match('#^/de/groups/(\d+)\.json$#', $path, $m)) {
+    $groupId = (int)$m[1];
+    if ($groupId === 300 && time() - $world['outage'] < 10) {
+        sendJson(['error' => 'Simulierte Störung'], 500);
+    }
+    $parents = [200 => ['1', '12345', '200'], 300 => ['1', '12345', '300'], 999 => ['1', '999']];
+    sendJson([
+        'groups' => [['id' => (string)$groupId, 'type' => 'groups', 'links' => ['hierarchies' => $parents[$groupId] ?? ['1', (string)$groupId]]]],
+        'linked' => ['people' => [['first_name' => 'Kontakt', 'last_name' => 'Person', 'address' => 'Privatweg 7']]],
+    ]);
+}
+
+// ---------------------------------------------------------------------
+// Nuki
+// ---------------------------------------------------------------------
+
+$lockNames = [1 => 'Leitenden-Raum', 2 => 'Test-Schloss'];
+
+/** Ein Schloss, so wie es die Nuki Web API liefert. */
+function describeSmartlock($id, $world) {
+    global $lockNames;
+    $on = $world['switches'];
+    $pending = $world['pending'];
+    $moving = $pending && time() - $pending['time'] >= 1;
+    return [
+        'smartlockId' => $id, 'accountId' => 1, 'type' => 4, 'authId' => 2, 'name' => $lockNames[$id] ?? 'Schloss', 'favorite' => true,
+        'state' => [
+            'mode' => 2, 'state' => $moving ? ($pending['action'] === 1 ? 2 : 4) : $world['state'], 'trigger' => 0,
+            'lastAction' => $world['log'][0]['action'], 'batteryCritical' => !empty($on['batterie']), 'batteryCharging' => false,
+            'batteryCharge' => !empty($on['batterie']) ? 8 : 82, 'keypadBatteryCritical' => false, 'doorsensorBatteryCritical' => false,
+            'doorState' => empty($on['sensor']) ? 0 : (empty($on['tuer']) ? 2 : 3), 'ringToOpenTimer' => 0, 'nightMode' => false,
+        ],
+        'firmwareVersion' => 263680, 'hardwareVersion' => 2818, 'serverState' => empty($on['offline']) ? 0 : 4, 'adminPinState' => 0,
+    ];
+}
+
+if ($path === '/smartlock') {
+    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test' || !empty($on['token']) || !empty($on['ohne_status'])) {
+        sendJson(['detailMessage' => 'Your access token is not authorized'], 401);
+    }
+    sendJson(array_map(function ($id) use ($world) {
+        return describeSmartlock($id, $world);
+    }, array_keys($lockNames)));
+}
+
+if (preg_match('#^/smartlock/(\d+)(/.*)?$#', $path, $m)) {
+    $world['requests']++;
+    saveWorld($world);
+    $rest = $m[2] ?? '';
+    $isAction = $_SERVER['REQUEST_METHOD'] === 'POST';
+
+    if (!empty($on['weg'])) {
+        sendJson(['detailMessage' => 'Simulierte Störung'], 503);
+    }
+    if (!empty($on['viele'])) {
+        header('Retry-After: 20');
+        sendJson(['detailMessage' => 'Too many requests'], 429);
+    }
+    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test' || !empty($on['token'])) {
+        sendJson(['detailMessage' => 'Your access token is not authorized'], 401);
+    }
+
+    if ($isAction && preg_match('#^/action/(unlock|lock)$#', $rest, $a)) {
+        $action = $a[1] === 'unlock' ? 1 : 2;
+        error_log('*** SCHLOSS (simuliert): ' . ($action === 1 ? 'ÖFFNEN' : 'SCHLIESSEN') . ' ***');
+        if (empty($on['offline'])) {
+            $world['pending'] = ['time' => time(), 'action' => $action, 'trigger' => 0, 'name' => 'Nuki Web'];
+            saveWorld($world);
+        }
+        if (!empty($on['abbruch'])) {
+            sendJson(['detailMessage' => 'Gateway timeout'], 504);
+        }
+        http_response_code(204);
+        exit;
+    }
+
+    if (!$isAction && $rest === '/log') {
+        if (!empty($on['ohne_log'])) {
+            sendJson(['detailMessage' => 'Insufficient scope'], 403);
+        }
+        $until = isset($_GET['toDate']) ? strtotime($_GET['toDate']) : PHP_INT_MAX;
+        $rows = [];
+        foreach ($world['log'] as $i => $entry) {
+            if ($entry['time'] <= $until && count($rows) < min(50, (int)($_GET['limit'] ?? 20))) {
+                $rows[] = [
+                    'id' => substr(md5($entry['time'] . $entry['action'] . $entry['trigger']), 0, 24), 'smartlockId' => (int)$m[1], 'deviceType' => 4,
+                    'authId' => 'abc', 'name' => $entry['name'], 'action' => $entry['action'], 'trigger' => $entry['trigger'],
+                    'state' => $entry['state'], 'autoUnlock' => false, 'date' => gmdate('Y-m-d\TH:i:s', $entry['time']) . '.250Z', 'source' => $entry['source'],
+                ];
+            }
+        }
+        sendJson($rows);
+    }
+
+    if (!$isAction && $rest === '') {
+        if (!empty($on['ohne_status'])) {
+            sendJson(['detailMessage' => 'Insufficient scope'], 403);
+        }
+        sendJson(describeSmartlock((int)$m[1], $world));
+    }
+}
+
+sendJson(['error' => 'Unbekannte Adresse'], 404);

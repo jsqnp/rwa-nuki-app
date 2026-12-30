@@ -1,2 +1,7 @@
 config.php
 cache/
+data/
+dev/data-*/
+deploy.conf
+backups/
+dev/nuki.local.php
