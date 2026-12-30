@@ -1,6 +1,6 @@
 <?php
 /*
- * Schnittstelle zwischen der Web-App im Handy (assets/app.js) und dem Server.
+ * Schnittstelle zwischen der App im Browser (assets/) und dem Server.
  *
  * GET  api.php?action=status             Zustand, Batterie, letzte Bedienung
  * POST api.php?action=unlock | lock      Öffnen oder Schliessen auslösen
@@ -9,8 +9,15 @@
  * GET  api.php?action=log&scope=all      Log aller Personen           (nur Admin)
  * GET  api.php?action=log&scope=device   Protokoll des Schlosses      (nur Admin)
  * GET  api.php?action=system             Funktioniert alles?          (nur Admin)
+ *
+ * Einstellungen, nur für Admins und während der Einrichtung:
+ * GET  api.php?action=settings           alle Einstellungen, ohne Geheimnisse
+ * GET  api.php?action=group&id=...       eine MiData-Gruppe mit Untergruppen und Rollen, ohne id die eigenen
+ * POST api.php?action=locks              welche Schlösser sieht ein Nuki-Token?
+ * POST api.php?action=settings&part=...  ändern: access, admin, lock oder name
+ * POST api.php?action=finish-setup       Einrichtung abschliessen
  */
-require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/../lib/app.php';
 
 define('LOG_PAGE_SIZE', 30);
 
@@ -40,7 +47,7 @@ function presentLogEntry(array $entry, $showNames) {
     ];
 
     if ($showNames) {
-        $row['who'] = logPersonName($entry);
+        $row['who'] = personName($entry);
         $row['full_name'] = (string)($entry['user_name'] ?? '');
     }
 
@@ -65,7 +72,7 @@ function deviceLogPage($before) {
             'text' => describeNukiLogAction($entry['action'], $failure !== null),
             'result' => $failure === null ? 'ok' : 'failed',
             'message' => (string)$failure,
-            'who' => $person !== null ? logPersonName($person) : $entry['name'],
+            'who' => $person !== null ? personName($person) : $entry['name'],
             'how' => $person !== null ? 'über die App' : describeNukiLogTrigger($entry),
         ];
     }
@@ -80,7 +87,7 @@ function deviceLogPage($before) {
 
 function describeLogProblem($error) {
     if ($error === 'forbidden') {
-        return 'Dem Nuki-API-Token fehlt das Recht, Aktivitätsprotokolle zu lesen. Unter „System“ steht, wie du es ergänzt.';
+        return 'Dem Nuki-Token fehlt das Recht, Aktivitätsprotokolle zu lesen. Unter „Einstellungen“ steht, wie du es ergänzt.';
     }
     return describeNukiError($error);
 }
@@ -90,7 +97,7 @@ function systemReport() {
     $status = nukiStatus(5, true);
     $log = nukiLog(time() - 5, true);
     $lock = $status['lock'];
-    $newToken = 'Öffne web.nuki.io, Menü „API“, und erstelle einen neuen Token. Trage ihn in der config.php bei NUKI_API_TOKEN ein.';
+    $newToken = 'Erstelle auf web.nuki.io im Menü „API“ einen neuen Token und hinterlege ihn oben unter „Nuki-Schloss“.';
     $rights = 'Er braucht diese Rechte: Geräte ansehen, Geräte bedienen, Aktivitätsprotokolle ansehen.';
     $checks = [];
 
@@ -102,7 +109,7 @@ function systemReport() {
                 . ' Gut zu wissen: Ändert jemand das Passwort bei Nuki Web, werden alle Tokens ungültig.'];
     } elseif ($status['error'] === 'not_found') {
         $checks[] = ['ok' => false, 'title' => 'Nuki kennt dieses Schloss nicht (HTTP 404)',
-            'text' => 'Prüfe NUKI_LOCK_ID in der config.php. Du findest die Nummer in Nuki Web in der Adresszeile, wenn du das Schloss öffnest.'];
+            'text' => 'Wähle es oben unter „Nuki-Schloss“ neu aus.'];
     } else {
         $checks[] = ['ok' => false, 'title' => 'Zustand kann gerade nicht gelesen werden',
             'text' => describeNukiError($status['error']) . ($status['http'] ? ' (HTTP ' . $status['http'] . ')' : '')];
@@ -131,25 +138,37 @@ function systemReport() {
     $checks[] = $canStore
         ? ['ok' => true, 'title' => 'Das Log der App wird gespeichert', 'text' => '']
         : ['ok' => false, 'title' => 'Das Log der App kann nicht gespeichert werden',
-            'text' => 'Der Ordner data/ auf dem Webserver ist nicht beschreibbar. Lege ihn mit deinem FTP-Programm an und gib ihm die Rechte 755 oder 775.'];
-
-    $admins = [];
-    foreach (getAdminRules() as $rule) {
-        $roles = $rule['allowed_roles'] ?? [];
-        $admins[] = ($roles ? implode(', ', $roles) : 'Alle Rollen')
-            . ' in der MiData-Gruppe ' . (int)($rule['layer_group_id'] ?? 0)
-            . (!empty($rule['include_subgroups']) ? ' und ihren Untergruppen' : '');
-    }
+            'text' => 'Die App darf im Ordner privat/data auf dem Webserver nicht schreiben. Gib ihm mit deinem FTP-Programm die Rechte 755 oder 775.'];
 
     return [
         'checks' => $checks,
         'lock' => $lock,
         'fetched_at' => $status['fetched_at'],
-        'admins' => $admins,
-        'is_private' => strpos((string)@file_get_contents(__DIR__ . '/config.php'), '// PRIVAT: ') !== false,
         'retention' => logRetentionText(),
         'php' => PHP_VERSION,
     ];
+}
+
+/** Was die App mitschickt, wenn sie Einstellungen ändert. */
+function postedJson() {
+    $data = json_decode((string)file_get_contents('php://input', false, null, 0, 65536), true);
+    return is_array($data) ? $data : [];
+}
+
+/** Wer Einstellungen ändert, muss die Admin-Rolle jetzt noch haben, nicht nur vor einer halben Stunde. */
+function requireFreshAdmin() {
+    if (time() - (int)$_SESSION['roles_checked_at'] <= 60) {
+        return;
+    }
+    if (!keepLoginFresh(true)) {
+        fail(401, 'login', 'Deine Anmeldung ist abgelaufen.');
+    }
+    if (time() - (int)$_SESSION['roles_checked_at'] > 60) {
+        fail(503, 'midata', 'Die MiData antwortet gerade nicht. Einstellungen lassen sich ändern, sobald sie wieder da ist.');
+    }
+    if (!isAdmin()) {
+        fail(403, 'access', 'Diesen Bereich sehen nur Admins.');
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -161,16 +180,81 @@ if (!keepLoginFresh()) {
     fail(401, 'login', 'Deine Anmeldung ist abgelaufen.');
 }
 
+if ($isPost && !isCsrfValid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) {
+    fail(403, 'csrf', 'Die Seite ist veraltet. Lade sie neu und versuche es nochmals.');
+}
+
 $access = currentAccess();
+$isSetupPerson = isSetupPerson();
+
+// ---------------------------------------------------------------------
+// Einstellungen
+// ---------------------------------------------------------------------
+
+if (in_array($action, ['settings', 'group', 'locks', 'finish-setup'], true)) {
+    if ($access['admin'] === null && !$isSetupPerson) {
+        fail(403, 'access', 'Diesen Bereich sehen nur Admins.');
+    }
+
+    if (!$isPost && $action === 'settings') {
+        respond(settingsForDisplay());
+    }
+
+    if (!$isPost && $action === 'group') {
+        if (!isset($_GET['id'])) {
+            respond(['groups' => ownMidataGroups()]);
+        }
+        $group = loadMidataGroup($_GET['id']);
+        isset($group['error']) ? fail(422, 'input', $group['error']) : respond($group);
+    }
+
+    if (!$isPost) {
+        fail(405, 'action', 'Unbekannte Anfrage.');
+    }
+
+    if (!$isSetupPerson) {
+        requireFreshAdmin();
+    }
+
+    $input = postedJson();
+
+    if ($action === 'locks') {
+        // Ohne Token: die Schlösser zum gespeicherten Token.
+        $found = listNukiLocks(empty($input['token']) ? nukiToken() : cleanNukiToken($input['token']));
+        isset($found['error']) ? fail(422, 'input', $found['error']) : respond($found);
+    }
+
+    if ($action === 'finish-setup') {
+        $error = $isSetupPerson ? finishSetup() : 'Die Einrichtung ist schon abgeschlossen.';
+        $error === null ? respond(['done' => true]) : fail(422, 'input', $error);
+    }
+
+    $change = [
+        'access' => function () use ($input) { return changeRules('ACCESS_RULES', $input); },
+        'admin' => function () use ($input) { return changeRules('ADMIN_RULES', $input); },
+        'lock' => function () use ($input) { return changeLock($input); },
+        'name' => function () use ($input) { return changeAppName($input); },
+    ][(string)($_GET['part'] ?? '')] ?? null;
+    if ($change === null) {
+        fail(400, 'action', 'Unbekannte Einstellung.');
+    }
+
+    $error = $change();
+    if ($error === SETTINGS_CONFLICT) {
+        fail(409, 'conflict', $error);
+    }
+    $error === null ? respond(settingsForDisplay()) : fail(422, 'input', $error);
+}
+
+// ---------------------------------------------------------------------
+// Schloss und Log
+// ---------------------------------------------------------------------
+
 if ($access['lock'] === null && $access['admin'] === null) {
     fail(403, 'access', 'Du hast keinen Zugriff auf dieses Schloss.');
 }
 
 if ($isPost) {
-    if (!hash_equals(csrfToken(), (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
-        fail(403, 'csrf', 'Die Seite ist veraltet. Lade sie neu und versuche es nochmals.');
-    }
-
     if ($action !== 'unlock' && $action !== 'lock') {
         fail(400, 'action', 'Unbekannte Bedienung.');
     }

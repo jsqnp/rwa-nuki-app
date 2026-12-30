@@ -14,6 +14,10 @@ define('MIDATA_GRACE_SECONDS', 4 * 60 * 60);
 // Anfragen an MiData
 // ---------------------------------------------------------------------
 
+function midataUrl($path) {
+    return rtrim((string)setting('HITOBITO_BASE_URL', 'https://db.scout.ch'), '/') . $path;
+}
+
 /** Schickt eine Anfrage und gibt ['http' => Statuscode, 'data' => Antwort als Liste oder null] zurück. */
 function midataRequest($url, array $headers, ?array $postFields = null) {
     $options = [
@@ -48,11 +52,11 @@ function midataRequest($url, array $headers, ?array $postFields = null) {
 /** Holt Zugangs-Token, entweder mit dem Code vom Login oder mit dem Erneuerungs-Token. */
 function requestMidataToken(array $fields) {
     $response = midataRequest(
-        HITOBITO_BASE_URL . '/oauth/token',
+        midataUrl('/oauth/token'),
         ['Content-Type: application/x-www-form-urlencoded'],
         $fields + [
-            'client_id' => HITOBITO_CLIENT_ID,
-            'client_secret' => HITOBITO_CLIENT_SECRET,
+            'client_id' => setting('HITOBITO_CLIENT_ID', ''),
+            'client_secret' => setting('HITOBITO_CLIENT_SECRET', ''),
         ]
     );
 
@@ -94,7 +98,7 @@ function loadMidataProfile() {
     }
 
     for ($attempt = 1; ; $attempt++) {
-        $response = midataRequest(HITOBITO_BASE_URL . '/oauth/profile', [
+        $response = midataRequest(midataUrl('/oauth/profile'), [
             'Authorization: Bearer ' . $_SESSION['access_token'],
             'Accept: application/json',
             'X-Scope: with_roles',
@@ -128,7 +132,6 @@ function loadMidataProfile() {
     $_SESSION['user_email'] = (string)($profile['email'] ?? '');
     $_SESSION['user_info'] = [
         'nickname' => (string)($profile['nickname'] ?? ''),
-        'correspondence_language' => (string)($profile['correspondence_language'] ?? $profile['language'] ?? ''),
         'roles' => array_map(function ($role) {
             $delivered = is_string($role['role_name'] ?? null) ? $role['role_name'] : '';
             $class = is_string($role['role_class'] ?? null) ? $role['role_class'] : '';
@@ -143,18 +146,27 @@ function loadMidataProfile() {
     ];
     $_SESSION['roles_checked_at'] = time();
     unset($_SESSION['roles_retry_at'], $_SESSION['access']);
-    removeOldCache();
 
     return 'ok';
 }
 
-/** Frühere Versionen haben hier ganze Gruppen-Daten abgelegt, die der Browser abrufen konnte. */
-function removeOldCache() {
-    $directory = dirname(__DIR__) . '/cache';
-    if (@is_file($directory . '/group-hierarchy-cache.json')) {
-        @unlink($directory . '/group-hierarchy-cache.json');
-        @rmdir($directory); // klappt nur, wenn der Ordner leer ist
+/**
+ * Prüft Client ID und Secret mit einem erfundenen Code: Stimmt beides, lehnt MiData nur den Code ab.
+ * Gibt 'ok', 'denied' oder 'unavailable' zurück.
+ */
+function checkMidataClient($site, $clientId, $clientSecret, $redirectUri) {
+    $response = midataRequest($site . '/oauth/token', ['Content-Type: application/x-www-form-urlencoded'], [
+        'grant_type' => 'authorization_code',
+        'code' => 'pruefung',
+        'redirect_uri' => $redirectUri,
+        'client_id' => $clientId,
+        'client_secret' => $clientSecret,
+    ]);
+
+    if (($response['data']['error'] ?? '') === 'invalid_client') {
+        return 'denied';
     }
+    return $response['http'] === 0 || $response['http'] >= 500 ? 'unavailable' : 'ok';
 }
 
 /**
@@ -191,16 +203,20 @@ function keepLoginFresh($force = false) {
 }
 
 // ---------------------------------------------------------------------
-// Gruppen-Hierarchie: Gehört eine Untergruppe zur Abteilung?
+// Gruppen
 // ---------------------------------------------------------------------
 
-function getGroupHierarchyCacheTtlSeconds() {
-    return 7 * 24 * 60 * 60;
-}
+/** Holt eine Gruppe aus der MiData. /de/ in der Adresse sorgt für deutsche Namen. */
+function requestMidataGroup($groupId) {
+    if (refreshMidataToken() !== 'ok') {
+        return ['http' => 0, 'data' => null];
+    }
 
-function getHitobitoLanguage() {
-    $language = mb_strtolower(trim((string)($_SESSION['user_info']['correspondence_language'] ?? '')));
-    return in_array($language, ['de', 'fr', 'it'], true) ? $language : HITOBITO_DEFAULT_LANGUAGE;
+    return midataRequest(midataUrl('/de/groups/' . (int)$groupId . '.json'), [
+        'Authorization: Bearer ' . $_SESSION['access_token'],
+        'Accept: application/json',
+        'X-Scope: groups',
+    ]);
 }
 
 /** Übergeordnete Gruppen einer Gruppe. Erfolgreiche Antworten merkt sich die App 7 Tage. */
@@ -212,20 +228,11 @@ function getGroupHierarchyData($groupId) {
 
     $cache = readStore('group-hierarchy') ?: [];
     $entry = $cache[(string)$groupId] ?? null;
-    if (is_array($entry) && !empty($entry['hierarchy_ids']) && time() - (int)$entry['cached_at'] < getGroupHierarchyCacheTtlSeconds()) {
+    if (is_array($entry) && !empty($entry['hierarchy_ids']) && time() - (int)$entry['cached_at'] < 7 * 86400) {
         return ['success' => true] + $entry;
     }
 
-    if (refreshMidataToken() !== 'ok') {
-        return ['success' => false, 'group_id' => $groupId, 'error' => 'Kein gültiges Zugangs-Token vorhanden'];
-    }
-
-    $response = midataRequest(HITOBITO_BASE_URL . '/' . getHitobitoLanguage() . '/groups/' . $groupId . '.json', [
-        'Authorization: Bearer ' . $_SESSION['access_token'],
-        'Accept: application/json',
-        'X-Scope: groups',
-    ]);
-
+    $response = requestMidataGroup($groupId);
     $groups = $response['data']['groups'] ?? null;
     $links = is_array($groups) && count($groups) === 1 ? ($groups[0]['links']['hierarchies'] ?? null) : null;
     $hierarchyIds = array_values(array_unique(array_filter(array_map('intval', is_array($links) ? $links : []))));
@@ -250,21 +257,165 @@ function getGroupHierarchyData($groupId) {
     return ['success' => true] + $entry;
 }
 
+/** Eine Gruppe mit Untergruppen und Rollen, für die Auswahl im Admin-Bereich. 'error' enthält eine Meldung. */
+function loadMidataGroup($groupId) {
+    $groupId = filter_var($groupId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $response = $groupId ? requestMidataGroup($groupId) : ['http' => 404, 'data' => null];
+    $group = $response['data']['groups'][0] ?? null;
+
+    if (!is_array($group) || !isset($group['id'], $group['name'])) {
+        return ['error' => in_array($response['http'], [403, 404], true)
+            ? 'Diese Gruppe gibt es in der MiData nicht. Prüfe die Nummer.'
+            : 'Die MiData antwortet gerade nicht. Versuche es in ein paar Minuten nochmals.'];
+    }
+
+    $names = [];
+    foreach (is_array($response['data']['linked']['groups'] ?? null) ? $response['data']['linked']['groups'] : [] as $linked) {
+        $names[(string)($linked['id'] ?? '')] = $linked;
+    }
+    $describe = function ($id) use ($names) {
+        return [
+            'id' => (int)$id,
+            'name' => (string)($names[(string)$id]['name'] ?? 'Gruppe ' . (int)$id),
+            'type' => (string)($names[(string)$id]['group_type'] ?? ''),
+        ];
+    };
+    $links = is_array($group['links'] ?? null) ? $group['links'] : [];
+    $children = is_array($links['children'] ?? null) ? $links['children'] : [];
+
+    return [
+        'id' => (int)$group['id'],
+        'name' => (string)$group['name'],
+        'type' => (string)($group['group_type'] ?? ''),
+        'is_layer' => !empty($group['layer']),
+        'parent' => empty($links['parent']) ? null : $describe($links['parent']),
+        'children' => array_map($describe, array_values($children)),
+        'roles' => rolesForGroup(is_array($group['available_roles'] ?? null) ? $group['available_roles'] : []),
+    ];
+}
+
+/** Die Gruppen, in denen die angemeldete Person eine Rolle hat. Damit beginnt die Auswahl. */
+function ownMidataGroups() {
+    $groups = [];
+    foreach ($_SESSION['user_info']['roles'] ?? [] as $role) {
+        $groups[$role['group_id']]['id'] = $role['group_id'];
+        $groups[$role['group_id']]['name'] = $role['group_name'];
+        $groups[$role['group_id']]['type'] = implode(', ', array_filter([$groups[$role['group_id']]['type'] ?? '', $role['role_name']]));
+    }
+    return array_values($groups);
+}
+
+// ---------------------------------------------------------------------
+// Rollen
+// ---------------------------------------------------------------------
+
+/** 'Group::Abteilung::Heimverwaltung' wird zu 'abteilung/heimverwaltung', wie in role-names.php. */
+function roleKey($roleClass) {
+    return str_replace('::', '/', strtolower(str_replace('_', '', preg_replace('/^Group::/', '', (string)$roleClass))));
+}
+
+function roleNames() {
+    static $names = null;
+    return $names = $names ?? require __DIR__ . '/role-names.php';
+}
+
+/** Deutscher Name zur festen Kennung einer Rolle, z. B. Group::Abteilung::Heimverwaltung. Unbekannt: null */
+function germanRoleName($roleClass) {
+    return roleNames()[roleKey($roleClass)] ?? null;
+}
+
+/** Hat sich diese Person selbst in der MiData eingetragen, ohne dass sie schon jemand bestätigt hat? */
+function isSelfRegistered($roleKey) {
+    return substr($roleKey, -18) === '/selbstregistriert';
+}
+
+/**
+ * Alle Rollen einer Gruppe und ihrer möglichen Untergruppen, sortiert für die Auswahl.
+ * 'below': gibt es nur in Untergruppen, 'young': Kinder und Jugendliche
+ */
+function rolesForGroup(array $availableRoles) {
+    $here = [];
+    foreach ($availableRoles as $role) {
+        $key = roleKey($role['role_class'] ?? '');
+        $here[$key] = roleNames()[$key] ?? (string)($role['name'] ?? '');
+    }
+
+    // Vom Typ der Gruppe aus alle Typen darunter sammeln.
+    $types = require __DIR__ . '/group-types.php';
+    $open = $types[explode('/', (string)key($here))[0]] ?? [];
+    $below = [];
+    while ($open) {
+        $type = array_shift($open);
+        if (!isset($below[$type])) {
+            $below[$type] = true;
+            $open = array_merge($open, $types[$type] ?? []);
+        }
+    }
+
+    $roles = [];
+    $add = function ($key, $name, $isBelow) use (&$roles) {
+        // Selbst Registrierte nie anbieten: Das kann irgendjemand aus dem Internet sein.
+        if ($name !== '' && !isset($roles[$name]) && !isSelfRegistered($key)) {
+            $roles[$name] = ['name' => $name, 'section' => roleSection($key), 'below' => $isBelow, 'young' => isYoungRole($key)];
+        }
+    };
+    foreach ($here as $key => $name) {
+        $add($key, $name, false);
+    }
+    foreach (roleNames() as $key => $name) {
+        if (isset($below[explode('/', $key)[0]])) {
+            $add($key, $name, true);
+        }
+    }
+
+    // Leitung zuerst, darin von der Abteilungsleitung abwärts, der Rest nach Alphabet.
+    $rank = function ($role) {
+        foreach (['Abteilungsleiter', 'Stufenleiter', 'Einheitsleiter', 'Mitleiter'] as $position => $start) {
+            if (strpos($role['name'], $start) === 0) {
+                return $position;
+            }
+        }
+        return 9;
+    };
+    usort($roles, function ($a, $b) use ($rank) {
+        return [$rank($a), mb_strtolower($a['name'])] <=> [$rank($b), mb_strtolower($b['name'])];
+    });
+    return $roles;
+}
+
+function isYoungRole($key) {
+    return in_array($key, ['biber/biber', 'woelfe/wolf', 'woelfe/leitwolf', 'pfadi/pfadi', 'pfadi/leitpfadi', 'pio/pio', 'pta/mitglied'], true);
+}
+
+/** 'leitung', 'aemter' oder 'mitglieder' */
+function roleSection($key) {
+    $role = substr((string)strrchr($key, '/'), 1);
+    if (isYoungRole($key) || in_array($role, ['rover', 'mitglied', 'ehrenmitglied', 'passivmitglied'], true)) {
+        return 'mitglieder';
+    }
+    return strpos($role, 'leitung') !== false ? 'leitung' : 'aemter';
+}
+
 // ---------------------------------------------------------------------
 // Regeln: Wer darf das Schloss bedienen, wer sieht das Log?
 // ---------------------------------------------------------------------
 
 function getAccessRules() {
-    return defined('ACCESS_RULES') && is_array(ACCESS_RULES) ? ACCESS_RULES : [];
+    $rules = setting('ACCESS_RULES', []);
+    return is_array($rules) ? $rules : [];
 }
 
 /**
- * Regeln für den Admin-Bereich. Ohne ADMIN_RULES in der config.php sind es
+ * Regeln für den Admin-Bereich. Ist nichts eingestellt, sind es
  * Abteilungsleitung, Heim- und Materialverwaltung der gleichen Abteilungen.
  */
 function getAdminRules() {
-    if (defined('ADMIN_RULES') && is_array(ADMIN_RULES)) {
-        return ADMIN_RULES;
+    $rules = setting('ADMIN_RULES', null);
+    if (is_array($rules)) {
+        return $rules;
+    }
+    if (setting('SETUP_OPEN', false)) {
+        return []; // In der Ersteinrichtung wählt man die Admins bewusst aus.
     }
 
     $rules = [];
@@ -285,25 +436,17 @@ function getAdminRules() {
     return $rules;
 }
 
-/** Deutscher Name zur festen Kennung einer Rolle, z. B. Group::Abteilung::Heimverwaltung. Unbekannt: null */
-function germanRoleName($roleClass) {
-    static $names = null;
-    $names = $names ?? require __DIR__ . '/role-names.php';
-    $key = strtolower(str_replace('_', '', preg_replace('/^Group::/', '', (string)$roleClass)));
-    return $names[str_replace('::', '/', $key)] ?? null;
-}
-
 function normalizeRoleName($roleName) {
     return mb_strtolower(trim((string)$roleName));
 }
 
 /**
- * Eine leere Liste erlaubt alle Rollen der Gruppe. Es zählt der deutsche Name oder der Name,
- * wie MiData ihn liefert (falls MiData eine Rolle später umbenennt).
+ * Eine leere Liste erlaubt alle Rollen der Gruppe, ausser selbst Registrierte. Es zählt der deutsche Name
+ * oder der Name, wie MiData ihn liefert (falls MiData eine Rolle später umbenennt).
  */
 function isRoleNameAllowed(array $role, $allowedRoles) {
     if (empty($allowedRoles) || !is_array($allowedRoles)) {
-        return true;
+        return !isSelfRegistered(roleKey($role['role_class'] ?? ''));
     }
 
     $allowed = array_map('normalizeRoleName', $allowedRoles);
@@ -358,16 +501,19 @@ function findMatchingRole(array $rules) {
  *  'lock'  = Schloss bedienen, 'admin' = ganzes Log sehen (je die passende Rolle oder null)
  */
 function currentAccess() {
-    if (!isLoggedIn()) {
+    if (!isLoggedIn() || !isSetUp()) {
         return ['lock' => null, 'admin' => null];
     }
 
+    // Ändert jemand die Einstellungen, gelten sie sofort für alle.
+    $version = storedSettings()['version'];
     $cached = $_SESSION['access'] ?? null;
-    if (is_array($cached) && time() < $cached['until']) {
+    if (is_array($cached) && time() < $cached['until'] && ($cached['version'] ?? null) === $version) {
         return $cached;
     }
 
     $access = [
+        'version' => $version,
         'lock' => findMatchingRole(getAccessRules()),
         'admin' => findMatchingRole(getAdminRules()),
         'until' => time() + 300,

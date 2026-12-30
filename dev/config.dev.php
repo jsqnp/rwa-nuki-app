@@ -16,7 +16,6 @@ define('DATA_DIR', __DIR__ . ($realLock ? '/data-echt' : '/data-test'));
 define('HITOBITO_CLIENT_ID', 'test');
 define('HITOBITO_CLIENT_SECRET', 'test');
 define('HITOBITO_BASE_URL', 'http://' . $host . ':8001');
-define('HITOBITO_DEFAULT_LANGUAGE', 'de');
 define('REDIRECT_URI', 'http://' . $host . ':8000/auth/midata/index.php');
 define('DEBUG_ROLES_ENABLED', true);
 define('ACCESS_RULES', [[

@@ -3,9 +3,9 @@
  * Beschreibung der App fürs Handy: Name, Symbol und Farben auf dem Home-Bildschirm.
  */
 define('APP_WITHOUT_SESSION', true);
-require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/../lib/app.php';
 
-$name = setting('APP_NAME', 'Chutze RWA');
+$name = setting('APP_NAME', DEFAULT_APP_NAME);
 
 header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: public, max-age=3600');

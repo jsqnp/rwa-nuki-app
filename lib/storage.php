@@ -1,17 +1,20 @@
 <?php
 /*
- * Dateiablage der App: Log, Zwischenspeicher und Anmeldungen.
+ * Dateiablage der App: Einstellungen, Log, Zwischenspeicher und Anmeldungen.
  *
- * Alles liegt im Ordner data/. Damit niemand die Dateien über den Browser lesen kann:
- *  - beginnt jede Datei mit einem PHP-Befehl, der sofort abbricht (STORAGE_GUARD),
+ * Alles liegt im Ordner privat/data, also ausserhalb der Website. Zeigt die Domain aus Versehen
+ * auf den falschen Ordner, bleibt der Inhalt trotzdem geheim:
+ *  - Jede Datei beginnt mit einem PHP-Befehl, der sofort abbricht (STORAGE_GUARD),
  *    und endet auf .php. Der Webserver gibt dann nie den Inhalt aus.
- *  - sperrt zusätzlich eine .htaccess den ganzen Ordner.
- *
- * Mit DATA_DIR in der config.php kann der Ordner auch ausserhalb des Webroots liegen.
+ *  - Zusätzlich sperrt eine .htaccess den ganzen Ordner.
  */
 
 define('STORAGE_GUARD', "<?php exit; ?>\n");
 define('STORAGE_JSON', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE);
+
+function dataDirectory() {
+    return rtrim(defined('DATA_DIR') ? (string)DATA_DIR : PRIVATE_DIRECTORY . '/data', '/\\');
+}
 
 /** Gibt den Ordner zurück (und legt ihn bei Bedarf an) oder null, wenn er nicht beschreibbar ist. */
 function storageDirectory($subdirectory = '') {
@@ -21,7 +24,7 @@ function storageDirectory($subdirectory = '') {
         return $known[$subdirectory];
     }
 
-    $directory = rtrim((string)setting('DATA_DIR', dirname(__DIR__) . '/data'), '/\\');
+    $directory = dataDirectory();
 
     if (!@is_dir($directory) && !@mkdir($directory, 0700, true) && !@is_dir($directory)) {
         return $known[$subdirectory] = null;
@@ -63,8 +66,7 @@ function hideDirectoryListing($directory) {
 
 /** Liest eine gespeicherte Liste. Gibt null zurück, wenn es sie nicht gibt. */
 function readStore($name) {
-    $directory = storageDirectory();
-    $raw = $directory === null ? false : @file_get_contents($directory . '/' . $name . '.php');
+    $raw = @file_get_contents(dataDirectory() . '/' . $name . '.php');
 
     if ($raw === false || strncmp($raw, STORAGE_GUARD, strlen(STORAGE_GUARD)) !== 0) {
         return null;
@@ -72,6 +74,12 @@ function readStore($name) {
 
     $data = json_decode(substr($raw, strlen(STORAGE_GUARD)), true);
     return is_array($data) ? $data : null;
+}
+
+/** Gibt es die Datei, auch wenn sie sich nicht lesen lässt? */
+function storeExists($name) {
+    $directory = dataDirectory();
+    return @is_file($directory . '/' . $name . '.php') || (@is_dir($directory) && !@is_readable($directory));
 }
 
 /** Speichert eine Liste. Schreibt zuerst eine zweite Datei, damit nie eine halbe Datei gelesen wird. */

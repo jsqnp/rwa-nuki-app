@@ -2,23 +2,27 @@
 /*
  * Anmelden, abmelden und Rollen neu prüfen.
  */
-require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/../lib/app.php';
 
 $action = $_GET['action'] ?? '';
 
 if ($action === 'login') {
+    if (!isMidataSetUp()) {
+        redirect(appUrl('setup.php'));
+    }
+
     $state = bin2hex(random_bytes(16));
     $_SESSION['oauth_state'] = $state;
 
     $params = [
-        'client_id' => HITOBITO_CLIENT_ID,
-        'redirect_uri' => REDIRECT_URI,
+        'client_id' => setting('HITOBITO_CLIENT_ID', ''),
+        'redirect_uri' => setting('REDIRECT_URI', ''),
         'response_type' => 'code',
         'scope' => 'with_roles groups',
         'state' => $state,
     ];
 
-    redirect(HITOBITO_BASE_URL . '/oauth/authorize?' . http_build_query($params));
+    redirect(midataUrl('/oauth/authorize?' . http_build_query($params)));
 }
 
 if ($action === 'logout') {

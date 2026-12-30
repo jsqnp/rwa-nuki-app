@@ -4,21 +4,19 @@
  *  1. nicht angemeldet, 2. angemeldet ohne Zugriff, 3. die App selbst.
  * Aussehen: assets/app.css, Verhalten: assets/app.js, Daten: api.php
  */
-require_once __DIR__ . '/app.php';
+define('PUBLIC_DIRECTORY', __DIR__);
+require_once __DIR__ . '/../lib/app.php';
+require_once __DIR__ . '/../lib/page.php';
 
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
-    . "connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-header('X-Frame-Options: DENY');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: same-origin');
-header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-if (sessionCookieOptions()['secure']) {
-    header('Strict-Transport-Security: max-age=31536000'); // Browser benutzen ein Jahr lang nur noch HTTPS.
+if (!isSetUp()) {
+    redirect(appUrl('setup.php'));
 }
 
-$appName = setting('APP_NAME', 'Chutze RWA');
+sendPageHeaders();
+
+$appName = setting('APP_NAME', DEFAULT_APP_NAME);
 $person = currentPerson();
-$displayName = $person['scout_name'] !== '' ? $person['scout_name'] : $person['user_name'];
+$displayName = personName($person);
 $access = currentAccess();
 $canOperate = $access['lock'] !== null;
 $isAdmin = $access['admin'] !== null;
@@ -31,21 +29,13 @@ $loginMessages = [
 ];
 $loginMessage = $loginMessages[(string)($_GET['login'] ?? '')] ?? '';
 
-/** Datei mit Versionsnummer, damit das Handy nach einem Update nicht die alte Datei zeigt. */
-function asset($path) {
-    return e($path . '?v=' . substr(md5((string)@filemtime(__DIR__ . '/' . $path)), 0, 8));
-}
-
-function icon($name) {
-    return '<svg class="icon" aria-hidden="true"><use href="#icon-' . $name . '"></use></svg>';
-}
-
 if ($view === 'app') {
     $stored = storedNukiStatus();
     $isCurrent = $stored['error'] === null && time() - $stored['fetched_at'] <= 60
         && !isOutdatedByOperation($stored['fetched_at']);
     $boot = [
         'csrf' => csrfToken(),
+        'login_url' => 'index.php?login=abgelaufen',
         'can_operate' => $canOperate,
         'is_admin' => $isAdmin,
         'status' => $isCurrent ? statusForDisplay($stored, storedNukiLog()['entries'], $isAdmin) : null,
@@ -55,38 +45,9 @@ if ($view === 'app') {
         ],
     ];
 }
+
+renderPageStart($appName, 'view-' . $view);
 ?>
-<!DOCTYPE html>
-<html lang="de-CH">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title><?= e($appName) ?></title>
-    <meta name="robots" content="noindex">
-    <meta name="theme-color" content="#3d2f22">
-    <meta name="color-scheme" content="light dark">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="<?= e($appName) ?>">
-    <link rel="manifest" href="manifest.php">
-    <link rel="icon" href="<?= asset('assets/icons/favicon.svg') ?>" type="image/svg+xml">
-    <link rel="icon" href="<?= asset('assets/icons/icon-192.png') ?>" type="image/png" sizes="192x192">
-    <link rel="apple-touch-icon" href="<?= asset('assets/icons/apple-touch-icon.png') ?>">
-    <link rel="preload" href="assets/fonts/signika.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="<?= asset('assets/app.css') ?>">
-</head>
-<body class="view-<?= e($view) ?>">
-
-<svg class="icon-library" aria-hidden="true">
-    <symbol id="keyhole" viewBox="0 0 100 140"><path d="M35 72.6a34 34 0 1 1 30 0l13 57.2q1.3 6.2-5 6.2H27q-6.3 0-5-6.2z"/></symbol>
-    <symbol id="icon-lock" viewBox="0 0 24 24"><path d="M9.2 13.1a5 5 0 1 1 5.6 0l1.9 7.4H7.3z"/></symbol>
-    <symbol id="icon-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.4 2"/></symbol>
-    <symbol id="icon-admin" viewBox="0 0 24 24"><path d="M5 6.5h1M5 12h1M5 17.5h1M10 6.5h9M10 12h9M10 17.5h9"/></symbol>
-    <symbol id="icon-person" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.6 20.3c.9-3.8 3.8-5.8 7.4-5.8s6.5 2 7.4 5.8"/></symbol>
-    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></symbol>
-</svg>
-
 <?php if ($view !== 'app'): ?>
 <main class="gate">
     <svg class="gate-keyhole" aria-hidden="true"><use href="#keyhole"></use></svg>
@@ -94,7 +55,7 @@ if ($view === 'app') {
     <?php if ($view === 'login'): ?>
         <div class="gate-text">
             <h1><?= e($appName) ?></h1>
-            <p class="gate-subtitle"><?= e(setting('APP_SUBTITLE', 'MiData Nuki Smart Lock Control')) ?></p>
+            <p class="gate-subtitle"><?= e(setting('APP_SUBTITLE', 'Schloss öffnen und schliessen')) ?></p>
             <?php if ($loginMessage !== ''): ?>
                 <p class="gate-message" role="alert"><?= e($loginMessage) ?></p>
             <?php else: ?>
@@ -176,7 +137,7 @@ if ($view === 'app') {
         <div class="segments" role="group" aria-label="Was möchtest du sehen?">
             <button type="button" data-panel="all" aria-pressed="true">Personen</button>
             <button type="button" data-panel="device" aria-pressed="false">Schloss</button>
-            <button type="button" data-panel="system" aria-pressed="false">System</button>
+            <button type="button" data-panel="settings" aria-pressed="false">Einstellungen</button>
         </div>
         <div id="panel-all">
             <p class="intro">Wer hat was über die App bedient?</p>
@@ -186,11 +147,14 @@ if ($view === 'app') {
             <p class="intro">Alles, was das Schloss selbst meldet: auch von Hand, am Keypad und durch Auto-Lock.</p>
             <div class="log" id="log-device"></div>
         </div>
-        <div id="panel-system" hidden>
-            <p class="intro">Funktioniert alles? Wenn nicht, steht hier, was zu tun ist.</p>
+        <div id="panel-settings" hidden>
+            <div id="settings"></div>
+            <h2>Funktioniert alles?</h2>
             <div id="system"></div>
         </div>
     </section>
+
+    <section class="view page" id="view-einstellung" hidden></section>
     <?php endif; ?>
 
     <section class="view page" id="view-profil" hidden>
@@ -232,10 +196,12 @@ if ($view === 'app') {
     <a href="#profil"><?= icon('person') ?><span>Profil</span></a>
 </nav>
 
-<script type="application/json" id="boot"><?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+<?= bootData($boot) ?>
+
+<script src="<?= asset('assets/base.js') ?>" defer></script>
+<?php if ($isAdmin): ?><script src="<?= asset('assets/settings.js') ?>" defer></script><?php endif; ?>
+
 <script src="<?= asset('assets/app.js') ?>" defer></script>
 <?php endif; ?>
 
-<noscript><p class="noscript">Diese App braucht JavaScript. Schalte es in den Einstellungen deines Browsers ein.</p></noscript>
-</body>
-</html>
+<?php renderPageEnd();

@@ -1,78 +1,52 @@
 <?php
 // =====================================================================
-// RWA NUKI CONTROL - KONFIGURATION
+// RWA NUKI CONTROL - FREIWILLIGE EINSTELLUNGEN
 //
-// Diese Vorlage nach config.php kopieren und ausfüllen.
-// Einstellungen mit // am Anfang sind freiwillig. Es gilt der Wert, der dort steht.
+// Diese Datei braucht es nicht: Alles Nötige richtet man im Browser ein (siehe README).
+// Wer lieber mit einer Datei arbeitet oder Texte anpassen möchte:
+// nach privat/config.php kopieren und bei den gewünschten Zeilen // entfernen.
+//
+// Was Admins in der App ändern (Zugriff, Admins, Schloss, Name), geht vor diese Datei.
 // =====================================================================
 
 // ---------------------------------------------------------------------
-// MiData / Hitobito OAuth2
+// MiData
 // ---------------------------------------------------------------------
-define('HITOBITO_CLIENT_ID', 'YOUR_HITOBITO_CLIENT_ID');
-define('HITOBITO_CLIENT_SECRET', 'YOUR_HITOBITO_CLIENT_SECRET');
-define('HITOBITO_BASE_URL', 'https://pbs.puzzle.ch');
-define('REDIRECT_URI', 'https://example.org/auth/midata');
-define('HITOBITO_DEFAULT_LANGUAGE', 'de');
+// define('HITOBITO_BASE_URL', 'https://db.scout.ch');   // Testumgebung: https://pbs.puzzle.ch
+// define('HITOBITO_CLIENT_ID', 'YOUR_HITOBITO_CLIENT_ID');
+// define('HITOBITO_CLIENT_SECRET', 'YOUR_HITOBITO_CLIENT_SECRET');
+// define('REDIRECT_URI', 'https://example.org/auth/midata/index.php');
 
 // ---------------------------------------------------------------------
 // Nuki Web API
-// Der Token braucht diese Rechte: Geräte ansehen, Geräte bedienen,
-// Aktivitätsprotokolle ansehen.
+// Der Token braucht diese Rechte: Geräte ansehen, Geräte bedienen, Aktivitätsprotokolle ansehen.
 // ---------------------------------------------------------------------
-define('NUKI_API_TOKEN', 'YOUR_NUKI_API_TOKEN');
-define('NUKI_LOCK_ID', 'YOUR_NUKI_LOCK_ID');
+// define('NUKI_API_TOKEN', 'YOUR_NUKI_API_TOKEN');
+// define('NUKI_LOCK_ID', 'YOUR_NUKI_LOCK_ID');
 
 // ---------------------------------------------------------------------
-// Wer darf das Schloss bedienen?
-// Eine leere Liste bei allowed_roles erlaubt alle Rollen der Gruppe.
-// ---------------------------------------------------------------------
-define('ACCESS_RULES', [
-    [
-        'name' => 'Example Pfadi Abteilung',
-        'layer_group_id' => 12345,
-        'include_subgroups' => true,
-        'allowed_roles' => [
-            'Einheitsleiter*in',
-            'Mitleiter*in',
-            'Adressverwalter*in',
-            'Abteilungsleiter*in',
-            'Abteilungsleiter*in Stv',
-            'Sekretariat',
-            'PowerUser',
-            'Präsident*in',
-            'Vize Präsident*in',
-            'Präsident*in APV',
-            'Präsident*in Elternrat',
-            'Materialwart*in',
-            'Heimverwalter*in',
-            'Stufenleiter*in Biber',
-            'Stufenleiter*in Wölfe',
-            'Stufenleiter*in Pfadi',
-            'Stufenleiter*in Pio',
-            'Stufenleiter*in Rover',
-            'Stufenleiter*in PTA',
-            'Kassier*in',
-            'Rechnungen',
-        ],
-    ],
-]);
-
-// ---------------------------------------------------------------------
-// Wer sieht den Admin-Bereich mit dem Log aller Personen?
-// Ohne diese Einstellung: Abteilungsleiter*in, Abteilungsleiter*in Stv,
-// Heimverwalter*in und Materialwart*in der Abteilungen von oben.
-// Mit dieser Einstellung gilt nur noch, was hier steht.
+// Wer darf das Schloss bedienen, und wer ist Admin?
+// layer_group_id: Nummer der Gruppe in der MiData, dort in der Adresszeile, z. B. .../groups/4711
+// include_subgroups: true, wenn auch Rollen in Untergruppen zählen
+// allowed_roles: deutsche Rollennamen; eine leere Liste erlaubt alle, ausser selbst Registrierte
 //
-// Beispiel: alle Mitglieder einer bestimmten MiData-Gruppe. Die Nummer der
-// Gruppe steht in MiData in der Adresszeile, z. B. .../groups/4711
+// Ohne ADMIN_RULES sind es Abteilungsleiter*in, Abteilungsleiter*in Stv, Heimverwalter*in
+// und Materialwart*in der Gruppen aus ACCESS_RULES.
 // ---------------------------------------------------------------------
+// define('ACCESS_RULES', [
+//     [
+//         'name' => 'Meine Pfadi-Abteilung',
+//         'layer_group_id' => 4711,
+//         'include_subgroups' => true,
+//         'allowed_roles' => ['Abteilungsleiter*in', 'Abteilungsleiter*in Stv', 'Einheitsleiter*in', 'Mitleiter*in'],
+//     ],
+// ]);
 // define('ADMIN_RULES', [
 //     [
-//         'name' => 'Log-Verantwortliche',
-//         'layer_group_id' => 4711,
+//         'name' => 'Hausgruppe',
+//         'layer_group_id' => 4712,
 //         'include_subgroups' => false,
-//         'allowed_roles' => [],
+//         'allowed_roles' => ['Leitung'],
 //     ],
 // ]);
 
@@ -80,29 +54,26 @@ define('ACCESS_RULES', [
 // Anmeldung und Log
 // ---------------------------------------------------------------------
 // define('SESSION_DAYS', 7);          // So viele Tage ohne Benutzung bleibt man angemeldet (MiData erlaubt normalerweise höchstens 7).
-// define('ROLE_CHECK_MINUTES', 30);   // So oft lädt die App die Rollen neu aus MiData.
+// define('ROLE_CHECK_MINUTES', 30);   // So oft lädt die App die Rollen neu aus der MiData.
 // define('LOG_RETENTION_DAYS', 365);  // Ältere Einträge im Log werden gelöscht.
-// define('DATA_DIR', __DIR__ . '/data');  // Ordner für Log und Anmeldungen, am besten ausserhalb des Webroots.
 
 // ---------------------------------------------------------------------
 // Texte
 // ---------------------------------------------------------------------
-define('APP_NAME', 'Chutze RWA');
-define('APP_SUBTITLE', 'MiData Nuki Smart Lock Control');
-define('APP_VERSION', '2026');
-define('APP_AUTHOR', 'Woody');
-define('APP_LOGIN_TEXT', 'Bitte melde dich mit deinem MiData-Account an.');
-define('APP_LOGIN_BUTTON_TEXT', 'Mit MiData anmelden');
-define('APP_WARNING_TEXT', 'Hinweis: Verwende die App nur, wenn du persönlich vor Ort bist.');
-define('APP_NO_ACCESS_TEXT', 'Keine passende Rolle für die konfigurierte Abteilung gefunden.');
-define('APP_UNLOCK_BUTTON_TEXT', 'Öffnen');
-define('APP_LOCK_BUTTON_TEXT', 'Schliessen');
-define('APP_LOGOUT_BUTTON_TEXT', 'Logout');
-define('APP_USERNAME_LABEL', 'Benutzername');
-define('APP_EMAIL_LABEL', 'E-Mail');
+// define('APP_NAME', 'Schloss');
+// define('APP_SUBTITLE', 'Schloss öffnen und schliessen');
+// define('APP_LOGIN_TEXT', 'Bitte melde dich mit deinem MiData-Account an.');
+// define('APP_LOGIN_BUTTON_TEXT', 'Mit MiData anmelden');
+// define('APP_WARNING_TEXT', 'Hinweis: Verwende die App nur, wenn du persönlich vor Ort bist.');
+// define('APP_NO_ACCESS_TEXT', 'Keine passende Rolle für die konfigurierte Abteilung gefunden.');
+// define('APP_UNLOCK_BUTTON_TEXT', 'Öffnen');
+// define('APP_LOCK_BUTTON_TEXT', 'Schliessen');
+// define('APP_LOGOUT_BUTTON_TEXT', 'Logout');
+// define('APP_USERNAME_LABEL', 'Benutzername');
+// define('APP_EMAIL_LABEL', 'E-Mail');
 
 // ---------------------------------------------------------------------
-// Debug: zeigt die geladenen MiData-Rollen auf debug-roles.php.
-// Für den Normalbetrieb auf false lassen.
+// Fehlersuche: zeigt angemeldeten Personen auf debug-roles.php ihre MiData-Rollen und die Regeln.
+// Danach wieder auf false stellen.
 // ---------------------------------------------------------------------
-define('DEBUG_ROLES_ENABLED', false);
+// define('DEBUG_ROLES_ENABLED', false);

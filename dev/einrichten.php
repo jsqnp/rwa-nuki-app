@@ -30,24 +30,10 @@ function ask($question) {
     return trim($answer);
 }
 
-/** Zustand in Worten, z. B. "geschlossen, Batterie 82 %" */
-function describeLock(array $lock) {
-    if ($lock['connection'] !== 'ok') {
-        return $lock['connection'] === 'offline' ? 'offline' : 'nicht mit Nuki Web verbunden';
-    }
-
-    $states = [
-        'locked' => 'geschlossen', 'unlocked' => 'offen', 'locking' => 'schliesst', 'unlocking' => 'öffnet',
-        'blocked' => 'blockiert', 'uncalibrated' => 'nicht kalibriert',
-    ];
-    $percent = $lock['battery']['percent'];
-    return ($states[$lock['state']] ?? 'Zustand unbekannt') . ($percent === null ? '' : ', Batterie ' . $percent . ' %');
-}
-
 // --- Token -----------------------------------------------------------------
 
-$token = preg_replace('/^Bearer\s+/i', '', trim((string)getenv('NUKI_SETUP_TOKEN')));
-if (!preg_match('#^[A-Za-z0-9._~+/=-]{4,}$#D', $token)) {
+$token = cleanNukiToken((string)getenv('NUKI_SETUP_TOKEN'));
+if ($token === '') {
     stop('Das sieht nicht wie ein Token aus. Kopiere ihn auf web.nuki.io nochmals vollständig.');
 }
 
@@ -81,7 +67,7 @@ if ($devices === []) {
 echo "\nDiese Schlösser sieht der Token:\n\n";
 foreach ($devices as $index => $device) {
     $lock = normalizeNukiLock($device);
-    echo '  ' . ($index + 1) . ')  ' . ($lock['name'] !== '' ? $lock['name'] : 'ohne Namen') . '  (Nummer ' . $device['smartlockId'] . ', ' . describeLock($lock) . ")\n";
+    echo '  ' . ($index + 1) . ')  ' . ($lock['name'] !== '' ? $lock['name'] : 'ohne Namen') . '  (Nummer ' . $device['smartlockId'] . ', ' . describeNukiLock($lock) . ")\n";
 }
 if (count($devices) > 1) {
     echo "\nAchtung: Wähle das TEST-Schloss. Die App bedient danach genau dieses Schloss.\n";
@@ -153,6 +139,4 @@ if (file_put_contents($file, $content) === false) {
 echo "Gespeichert in dev/nuki.local.php. Weiter mit:\n\n"
     . "  ./dev/start.sh echtes-schloss          am Computer testen\n"
     . "  ./dev/start.sh echtes-schloss handy    auf dem Handy im gleichen WLAN testen\n\n"
-    . "Soll später auch die Website dieses Schloss bedienen: ./deploy.sh config, und dort eintragen:\n"
-    . "  NUKI_LOCK_ID    $lockId\n"
-    . "  NUKI_API_TOKEN  der Token von vorhin\n";
+    . "Soll später auch die Website dieses Schloss bedienen: dort als Admin anmelden, Einstellungen, Nuki-Schloss.\n";

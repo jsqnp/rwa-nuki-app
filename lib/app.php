@@ -2,33 +2,44 @@
 /*
  * Grundgerüst der App. Wird von jeder Seite zuerst geladen.
  *
- * lib/midata.php   Anmeldung, Rollen, wer was darf
- * lib/nuki.php     Zustand, Batterie, Öffnen und Schliessen
- * lib/log.php      wer wann was ausgelöst hat
- * lib/storage.php  geschützte Dateiablage im Ordner data/
+ * Aufbau auf dem Server:
+ *   public/   Darauf zeigt die Domain. Nur dieser Ordner ist öffentlich.
+ *   lib/      der Rest vom Programm
+ *   privat/   Zugangsdaten, Einstellungen und Log
+ *
+ * lib/settings.php  Einstellungen, die Admins in der App ändern
+ * lib/setup.php     Ersteinrichtung mit Einmal-Code
+ * lib/midata.php    Anmeldung, Gruppen, Rollen, wer was darf
+ * lib/nuki.php      Zustand, Batterie, Öffnen und Schliessen
+ * lib/log.php       wer wann was ausgelöst hat
+ * lib/storage.php   Dateiablage im Ordner privat/data
  */
 
 // Fehlermeldungen gehören ins Fehler-Log des Servers, nicht auf die Seite.
 ini_set('display_errors', '0');
 date_default_timezone_set('Europe/Zurich');
 
-// Normalfall: config.php im gleichen Ordner. Für lokale Tests kann über die
-// Umgebungsvariable NUKI_APP_CONFIG eine andere Datei geladen werden (siehe dev/start.sh).
-require_once getenv('NUKI_APP_CONFIG') ?: __DIR__ . '/config.php';
+define('DEFAULT_APP_NAME', 'Schloss');
 
-require_once __DIR__ . '/lib/storage.php';
-require_once __DIR__ . '/lib/log.php';
-require_once __DIR__ . '/lib/midata.php';
-require_once __DIR__ . '/lib/nuki.php';
+// Für lokale Tests lassen sich beide Orte über Umgebungsvariablen ändern (siehe dev/start.sh).
+define('PRIVATE_DIRECTORY', getenv('NUKI_APP_PRIVAT') ?: dirname(__DIR__) . '/privat');
+$configFile = getenv('NUKI_APP_CONFIG') ?: PRIVATE_DIRECTORY . '/config.php';
+
+// Die config.php ist freiwillig. Alles Nötige lässt sich auch im Browser einrichten.
+if (@is_file($configFile)) {
+    require_once $configFile;
+}
+
+require_once __DIR__ . '/storage.php';
+require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/setup.php';
+require_once __DIR__ . '/log.php';
+require_once __DIR__ . '/midata.php';
+require_once __DIR__ . '/nuki.php';
 
 // manifest.php braucht keine Anmeldung und setzt darum APP_WITHOUT_SESSION.
 if (!defined('APP_WITHOUT_SESSION')) {
     startAppSession();
-}
-
-/** Einstellung aus der config.php oder der Standardwert, wenn sie dort fehlt. */
-function setting($name, $default) {
-    return defined($name) ? constant($name) : $default;
 }
 
 function e($value) {
@@ -37,7 +48,11 @@ function e($value) {
 
 /** Adresse innerhalb der App. Funktioniert auch, wenn die App in einem Unterordner liegt. */
 function appUrl($path) {
-    $callbackPath = (string)parse_url(REDIRECT_URI, PHP_URL_PATH);
+    $callbackPath = (string)parse_url((string)setting('REDIRECT_URI', ''), PHP_URL_PATH);
+    if ($callbackPath === '') {
+        // Noch nicht eingerichtet: aus der Adresse der aufgerufenen Seite ableiten.
+        $callbackPath = preg_replace('#/[^/]*$#', '', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    }
     return preg_replace('#/auth/midata.*$#', '', $callbackPath) . '/' . $path;
 }
 
@@ -46,22 +61,33 @@ function redirect($url) {
     exit;
 }
 
+/** Bricht ab, wenn etwas auf dem Server nicht stimmt. Einzelheiten stehen nur im Fehler-Log. */
+function stopApp($message, $details) {
+    error_log($details);
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
+    exit($message);
+}
+
 // ---------------------------------------------------------------------
 // Anmeldung (Session)
 // ---------------------------------------------------------------------
+
+function isHttps() {
+    return (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+        || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'
+        || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
+}
 
 function sessionSeconds() {
     return 86400 * max(1, (int)setting('SESSION_DAYS', 7));
 }
 
 function sessionCookieOptions() {
-    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
-        || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'
-        || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
-
     return [
         'path' => '/',
-        'secure' => $isHttps,
+        'secure' => isHttps(),
         'httponly' => true,    // JavaScript kann das Cookie nicht lesen
         'samesite' => 'Lax',   // andere Websites können keine Befehle im Namen der Person schicken
     ];
@@ -111,12 +137,16 @@ function endLogin() {
     $_SESSION = [];
 }
 
-/** Geheimer Wert, den nur die eigene Seite kennt. Jede Bedienung muss ihn mitschicken. */
+/** Geheimer Wert, den nur die eigene Seite kennt. Jede Änderung muss ihn mitschicken. */
 function csrfToken() {
     if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
     return $_SESSION['csrf_token'];
+}
+
+function isCsrfValid($given) {
+    return is_string($given) && hash_equals(csrfToken(), $given);
 }
 
 function currentPerson() {
@@ -125,4 +155,10 @@ function currentPerson() {
         'user_name' => (string)($_SESSION['user_name'] ?? ''),
         'scout_name' => trim((string)($_SESSION['user_info']['nickname'] ?? '')),
     ];
+}
+
+/** Pfadiname oder, wenn es keinen gibt, der Name. $entry ist currentPerson() oder ein Eintrag im Log. */
+function personName(array $entry) {
+    $scoutName = (string)($entry['scout_name'] ?? '');
+    return $scoutName !== '' ? $scoutName : (string)($entry['user_name'] ?? '');
 }

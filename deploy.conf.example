@@ -1,7 +1,7 @@
-# Nach deploy.conf kopieren und ausfüllen. Das Passwort wird beim Upload abgefragt.
+# Nach deploy.conf kopieren und ausfüllen. Das Passwort wird beim Hochladen abgefragt.
 # PROTOKOLL: ftp (verschlüsselt mit TLS) oder sftp
 PROTOKOLL=ftp
 SERVER=ftp.example.org
 BENUTZER=mein-benutzer
-# Ordner auf dem Server, in dem index.php liegt
+# Ordner auf dem Server, in den public/, lib/ und privat/ kommen
 ORDNER=/pfad/zur/app

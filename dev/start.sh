@@ -3,6 +3,7 @@
 #
 #   ./dev/start.sh                         auf diesem Computer, MiData und Schloss simuliert
 #   ./dev/start.sh handy                   auch auf dem Handy im gleichen WLAN, alles simuliert
+#   ./dev/start.sh neu                     frische Installation, zum Ausprobieren der Ersteinrichtung
 #
 #   ./dev/start.sh einrichten              echtes Schloss auswählen (einmal nötig)
 #   ./dev/start.sh echtes-schloss          auf diesem Computer, MiData simuliert, ECHTES Schloss
@@ -24,18 +25,28 @@ fi
 
 real=0
 phone=0
+new=0
 for argument in "$@"; do
     case "$argument" in
         handy) phone=1 ;;
+        neu) new=1 ;;
         echtes-schloss) real=1 ;;
-        *) echo "Unbekannt: $argument (möglich: handy, echtes-schloss, einrichten)"; exit 1 ;;
+        *) echo "Unbekannt: $argument (möglich: handy, neu, echtes-schloss, einrichten)"; exit 1 ;;
     esac
 done
+[ $((new + phone)) -lt 2 ] && [ $((new + real)) -lt 2 ] || { echo "„neu“ geht nur allein."; exit 1; }
 
 export NUKI_APP_CONFIG="$PWD/dev/config.dev.php"
 export NUKI_DEV_REAL=$real
 export NUKI_DEV_HOST=localhost
 export NUKI_DEV_CODE=
+
+if [ $new = 1 ]; then
+    export NUKI_APP_CONFIG="$PWD/dev/config.neu.php"
+    export NUKI_APP_PRIVAT="$PWD/dev/privat-neu"
+    rm -rf dev/privat-neu
+    mkdir -p dev/privat-neu
+fi
 
 if [ $phone = 1 ]; then
     NUKI_DEV_HOST=$(hostname -I | awk '{print $1}')
@@ -60,5 +71,9 @@ if [ $real = 1 ]; then
 else
     echo "Test-Pult: http://$NUKI_DEV_HOST:8001  (Störungen ein- und ausschalten)"
 fi
+if [ $new = 1 ]; then
+    echo "Den Code findest du nach dem ersten Aufruf in dev/privat-neu/EINRICHTUNGS-CODE.php"
+    echo "Client ID, Client Secret und Nuki-Token heissen hier alle: test"
+fi
 echo
-php -S "$NUKI_DEV_HOST:8000" -t . dev/router.php
+php -S "$NUKI_DEV_HOST:8000" -t public

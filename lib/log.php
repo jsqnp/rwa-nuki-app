@@ -2,12 +2,12 @@
 /*
  * Log: Wer hat wann was ausgelöst, und hat es geklappt?
  *
- * Pro Monat gibt es eine Datei (data/log/2026-12.php). Es wird nur angehängt, nie überschrieben:
+ * Pro Monat gibt es eine Datei (privat/data/log/2026-12.php). Es wird nur angehängt, nie überschrieben:
  *  1. Zeile beim Auslösen: id, time, action, lock_id, user_id, user_name, scout_name, state_before
  *  2. Zeile beim Resultat:  id, result (ok oder failed), message, result_time,
  *     sent = false, wenn Nuki den Befehl gar nicht angenommen hat
  * Beim Lesen werden Zeilen mit gleicher id zusammengefügt. Gezeigt wird nur das Schloss,
- * das in der config.php steht: So bleiben Test-Schloss und richtiges Schloss getrennt.
+ * das gerade eingestellt ist: So bleiben Test-Schloss und richtiges Schloss getrennt.
  */
 
 /** Hängt eine Zeile an. $time ist die Zeit des Auslösens, damit beide Zeilen im gleichen Monat landen. */
@@ -90,8 +90,9 @@ function readLogMonth($month) {
         }
     }
 
-    return array_values(array_filter($entries, function ($entry) {
-        return ($entry['lock_id'] ?? (string)NUKI_LOCK_ID) === (string)NUKI_LOCK_ID;
+    $lockId = nukiLockId();
+    return array_values(array_filter($entries, function ($entry) use ($lockId) {
+        return ($entry['lock_id'] ?? $lockId) === $lockId;
     }));
 }
 

@@ -4,8 +4,7 @@
 (function () {
     'use strict';
 
-    const boot = JSON.parse(document.getElementById('boot').textContent);
-    const byId = (id) => document.getElementById(id);
+    const { boot, byId, element, checkIcon, api, send, clock, clockWithSeconds, toDate, dayName, moment } = window.App;
 
     // Nuki bittet um höchstens eine Abfrage pro 30 Sekunden. Der Server hält sich daran.
     const REFRESH_SECONDS = 30;
@@ -13,83 +12,7 @@
     const OPERATION_DELAYS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000];
     const OPERATION_TIMEOUT = 60 * 1000;
 
-    // -----------------------------------------------------------------
-    // Hilfen
-    // -----------------------------------------------------------------
-
-    /** Baut ein Element. Texte werden immer als Text eingesetzt, nie als HTML. */
-    function element(tag, attributes, ...children) {
-        const node = document.createElement(tag);
-        for (const [name, value] of Object.entries(attributes || {})) {
-            if (value !== null && value !== undefined) {
-                node.setAttribute(name, value);
-            }
-        }
-        node.append(...children.filter((child) => child !== null && child !== undefined && child !== ''));
-        return node;
-    }
-
     const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-    /** Fragt den Server. Bei einem Fehler enthält error.message einen Satz für die Anzeige. */
-    async function api(parameters, method = 'GET') {
-        const headers = { Accept: 'application/json' };
-        if (method === 'POST') {
-            headers['X-CSRF-Token'] = boot.csrf;
-        }
-
-        let response;
-        try {
-            response = await fetch('api.php?' + new URLSearchParams(parameters), { method, headers, cache: 'no-store', credentials: 'same-origin' });
-        } catch (error) {
-            throw Object.assign(new Error('Keine Verbindung. Prüfe, ob dein Handy Internet hat.'), { isConnection: true });
-        }
-
-        if (response.status === 401) {
-            location.replace('index.php?login=abgelaufen');
-            return new Promise(() => {}); // Die Seite wird gleich verlassen.
-        }
-
-        const data = await response.json().catch(() => null);
-        if (!response.ok || data === null) {
-            if (data && (data.error === 'csrf' || data.error === 'access')) {
-                location.reload();
-                return new Promise(() => {});
-            }
-            throw new Error((data && data.message) || 'Der Server antwortet nicht richtig. Versuche es in einer Minute nochmals.');
-        }
-        return data;
-    }
-
-    // Immer Schweizer Zeit zeigen: Es geht um die Zeit beim Schloss.
-    const format = (options) => new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', ...options });
-    const clock = format({ hour: '2-digit', minute: '2-digit' });
-    const clockWithSeconds = format({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const dayNumber = format({ year: 'numeric', month: '2-digit', day: '2-digit' });
-    const longDay = format({ weekday: 'long', day: 'numeric', month: 'long' });
-    const longDayWithYear = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const yearOnly = format({ year: 'numeric' });
-
-    const toDate = (seconds) => new Date(seconds * 1000);
-
-    function dayName(seconds) {
-        const date = toDate(seconds);
-        const now = new Date();
-        if (dayNumber.format(date) === dayNumber.format(now)) {
-            return 'Heute';
-        }
-        if (dayNumber.format(date) === dayNumber.format(new Date(now.getTime() - 86400000))) {
-            return 'Gestern';
-        }
-        return (yearOnly.format(date) === yearOnly.format(now) ? longDay : longDayWithYear).format(date);
-    }
-
-    /** "heute um 14:32", "gestern um 09:10", "am Samstag, 20. Dezember, um 18:05" */
-    function moment(seconds) {
-        const day = dayName(seconds);
-        const time = 'um ' + clock.format(toDate(seconds));
-        return day === 'Heute' || day === 'Gestern' ? day.toLowerCase() + ' ' + time : 'am ' + day + ', ' + time;
-    }
 
     // -----------------------------------------------------------------
     // Schloss: Zustand anzeigen
@@ -160,7 +83,7 @@
 
         if (status.problem === 'setup') {
             add('Der Zustand kann nicht gelesen werden.', boot.is_admin
-                ? 'Was zu tun ist, steht unter Admin, System.'
+                ? 'Was zu tun ist, steht unter Admin, Einstellungen.'
                 : 'Öffnen und Schliessen kannst du trotzdem versuchen.');
         } else if (status.problem === 'temporary' && !running) {
             add('Nuki antwortet gerade nicht.', isOutdated(status) || !lock ? known : 'Der Zustand ist von ' + clock.format(toDate(status.fetched_at)) + '.');
@@ -304,7 +227,7 @@
         const label = boot.labels[action];
         let operation;
         try {
-            operation = await api({ action }, 'POST');
+            operation = await send({ action });
             const giveUpAt = Date.now() + OPERATION_TIMEOUT;
 
             for (let round = 0; operation.result === 'open'; round++) {
@@ -456,19 +379,8 @@
     }
 
     // -----------------------------------------------------------------
-    // Admin: System
+    // Admin: Funktioniert alles?
     // -----------------------------------------------------------------
-
-    function checkIcon(isOk) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('role', 'img');
-        svg.setAttribute('aria-label', isOk ? 'In Ordnung' : 'Problem');
-        path.setAttribute('d', isOk ? 'M4.5 12.5l5 5 10-11' : 'M6 6l12 12M18 6L6 18');
-        svg.append(path);
-        return svg;
-    }
 
     async function loadSystem() {
         const box = byId('system');
@@ -490,8 +402,6 @@
                     + (battery.critical ? (battery.percent !== null ? ', ' : '') + 'fast leer' : '') + (battery.charging ? ', lädt' : '')]);
                 facts.push(['Türsensor', { open: 'Tür ist offen', closed: 'Tür ist zu' }[report.lock.door] || 'Keiner vorhanden']);
             }
-            facts.push(['Zugangsdaten', report.is_private ? 'Ausserhalb der Website' : 'Im Ordner der Website. Besser schützen: ./deploy.sh schuetzen']);
-            facts.push(['Admin-Bereich sehen', report.admins.join('; ')]);
             facts.push(['Log wird gelöscht nach', 'etwa ' + report.retention]);
             facts.push(['PHP-Version auf dem Server', report.php]);
 
@@ -517,7 +427,8 @@
             button.setAttribute('aria-pressed', String(isActive));
             byId('panel-' + button.dataset.panel).hidden = !isActive;
         }
-        if (name === 'system') {
+        if (name === 'settings') {
+            window.App.settings.show();
             loadSystem();
         } else {
             loadLog(name);
@@ -530,12 +441,22 @@
     }
 
     function showView() {
+        const settings = window.App.settings;
+        if (currentView() === 'einstellung' && !settings.isOpen()) {
+            // Seite neu geladen: zurück zur Übersicht der Einstellungen.
+            adminPanel = 'settings';
+            history.replaceState(null, '', '#admin');
+        }
+
         const name = currentView();
+        if (name !== 'einstellung' && settings) {
+            settings.leave();
+        }
         for (const view of document.querySelectorAll('.view')) {
             view.hidden = view.id !== 'view-' + name;
         }
         for (const link of document.querySelectorAll('.tabs a')) {
-            if (link.hash === '#' + name) {
+            if (link.hash === '#' + (name === 'einstellung' ? 'admin' : name)) {
                 link.setAttribute('aria-current', 'page');
             } else {
                 link.removeAttribute('aria-current');
@@ -605,6 +526,7 @@
     }
 
     window.addEventListener('hashchange', showView);
+    window.addEventListener('settings-page', showView);
     document.addEventListener('visibilitychange', () => refreshIfNeeded(5));
     window.addEventListener('online', () => refreshIfNeeded(0));
     setInterval(() => refreshIfNeeded(REFRESH_SECONDS), 3000);

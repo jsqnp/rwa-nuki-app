@@ -4,7 +4,7 @@
  * Beschreibung der Schnittstelle: https://api.nuki.io
  *
  * Nuki bittet darum, nicht öfter als alle 30 Sekunden nachzufragen. Darum gilt:
- *  - Alle Personen teilen sich die gleiche, kurz gespeicherte Antwort (data/nuki-status.php).
+ *  - Alle Personen teilen sich die gleiche, kurz gespeicherte Antwort (privat/data/nuki-status.php).
  *  - Nur direkt nach dem Öffnen oder Schliessen wird einige Male schneller gefragt.
  *  - Meldet Nuki "zu viele Anfragen", macht die App eine immer längere Pause.
  *  - Der Befehl "sync" wird nie benutzt, weil er die Batterie des Schlosses leert.
@@ -18,10 +18,19 @@ define('NUKI_OPERATION_TIMEOUT', 40);
 // Anfragen
 // ---------------------------------------------------------------------
 
+function nukiToken() {
+    return (string)setting('NUKI_API_TOKEN', '');
+}
+
+function nukiLockId() {
+    return (string)setting('NUKI_LOCK_ID', '');
+}
+
 /**
  * Gibt ['ok' => bool, 'http' => Statuscode, 'data' => Antwort, 'error' => Kürzel oder null, 'retry_after' => Sekunden] zurück.
+ * $token: ein anderer als der gespeicherte, um ihn zu prüfen.
  */
-function nukiRequest($method, $path, array $query = []) {
+function nukiRequest($method, $path, array $query = [], $token = null) {
     $retryAfter = 0;
     $url = rtrim((string)setting('NUKI_API_BASE_URL', 'https://api.nuki.io'), '/') . $path;
     if ($query !== []) {
@@ -31,7 +40,7 @@ function nukiRequest($method, $path, array $query = []) {
     $options = [
         CURLOPT_URL => $url,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . NUKI_API_TOKEN],
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . ($token ?? nukiToken())],
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT => 12,
         CURLOPT_SSL_VERIFYPEER => true,
@@ -108,6 +117,74 @@ function describeNukiError($code) {
 }
 
 // ---------------------------------------------------------------------
+// Schloss auswählen
+// ---------------------------------------------------------------------
+
+/** Entfernt, was beim Kopieren gern mitkommt. Gibt '' zurück, wenn es kein Token sein kann. */
+function cleanNukiToken($token) {
+    $token = is_string($token) ? preg_replace('/^Bearer\s+/i', '', trim($token)) : '';
+    return preg_match('#^[A-Za-z0-9._~+/=-]{4,2000}$#D', $token) ? $token : '';
+}
+
+/**
+ * Alle Schlösser, die ein Token sieht. Bewegt nichts.
+ * Gibt ['locks' => [...], 'can_read_log' => bool] oder ['error' => Meldung] zurück.
+ */
+function listNukiLocks($token) {
+    if ($token === '') {
+        return ['error' => 'Das sieht nicht wie ein Token aus. Kopiere ihn auf web.nuki.io nochmals vollständig.'];
+    }
+
+    $response = nukiRequest('GET', '/smartlock', [], $token);
+    if ($response['error'] === 'forbidden') {
+        return ['error' => 'Nuki lehnt den Token ab. Hast du ihn vollständig kopiert, und hat er das Recht, Geräte anzusehen? '
+            . 'Nach einer Passwortänderung bei Nuki Web braucht es einen neuen Token.'];
+    }
+    if (!$response['ok'] || !is_array($response['data'])) {
+        return ['error' => describeNukiError($response['error'])];
+    }
+
+    $locks = [];
+    foreach ($response['data'] as $device) {
+        if (is_array($device) && isset($device['smartlockId'])) {
+            $lock = normalizeNukiLock($device);
+            $isOpener = (int)($device['type'] ?? 0) === 2;
+            $locks[] = [
+                'id' => (string)$device['smartlockId'],
+                'name' => $lock['name'] !== '' ? $lock['name'] : 'Schloss ohne Namen',
+                'text' => $isOpener ? 'Nuki Opener: geht mit dieser App nicht' : describeNukiLock($lock),
+                'usable' => !$isOpener,
+            ];
+        }
+    }
+
+    $usable = array_filter($locks, function ($lock) {
+        return $lock['usable'];
+    });
+    if ($usable === []) {
+        return ['error' => 'In diesem Nuki-Web-Konto ist kein Schloss, das die App bedienen kann. '
+            . 'Aktiviere in der Nuki-App beim Schloss „Nuki Web“, mit dem gleichen Konto, in dem du den Token erstellt hast.'];
+    }
+
+    $log = nukiRequest('GET', '/smartlock/' . rawurlencode(reset($usable)['id']) . '/log', ['limit' => 1], $token);
+    return ['locks' => $locks, 'can_read_log' => $log['error'] !== 'forbidden'];
+}
+
+/** Zustand in Worten, z. B. "geschlossen, Batterie 82 %" */
+function describeNukiLock(array $lock) {
+    if ($lock['connection'] !== 'ok') {
+        return $lock['connection'] === 'offline' ? 'offline' : 'nicht mit Nuki Web verbunden';
+    }
+
+    $states = [
+        'locked' => 'geschlossen', 'unlocked' => 'offen', 'locking' => 'schliesst', 'unlocking' => 'öffnet',
+        'blocked' => 'blockiert', 'uncalibrated' => 'nicht kalibriert',
+    ];
+    $percent = $lock['battery']['percent'];
+    return ($states[$lock['state']] ?? 'Zustand unbekannt') . ($percent === null ? '' : ', Batterie ' . $percent . ' %');
+}
+
+// ---------------------------------------------------------------------
 // Zustand und Batterie
 // ---------------------------------------------------------------------
 
@@ -148,11 +225,11 @@ function normalizeNukiLock(array $raw) {
 }
 
 /**
- * Kennzeichen für gespeicherte Antworten. Steht in der config.php ein anderes Schloss
- * oder ein neuer Token, gelten die alten Antworten nicht mehr.
+ * Kennzeichen für gespeicherte Antworten. Wählt jemand ein anderes Schloss oder
+ * einen neuen Token, gelten die alten Antworten nicht mehr.
  */
 function nukiCacheKey() {
-    return substr(hash('sha256', NUKI_LOCK_ID . '|' . NUKI_API_TOKEN), 0, 16);
+    return substr(hash('sha256', nukiLockId() . '|' . nukiToken()), 0, 16);
 }
 
 function readNukiStore($name) {
@@ -206,7 +283,7 @@ function nukiStatus($maxAge = NUKI_STATUS_SECONDS, $force = false) {
             return $previous; // Jemand anderes hat gerade eben nachgefragt.
         }
 
-        $response = nukiRequest('GET', '/smartlock/' . rawurlencode((string)NUKI_LOCK_ID));
+        $response = nukiRequest('GET', '/smartlock/' . rawurlencode(nukiLockId()));
         $now = time();
 
         if ($response['ok'] && is_array($response['data'])) {
@@ -313,7 +390,7 @@ function nukiLog($newerThan = 0, $force = false) {
             return $previous;
         }
 
-        $response = nukiRequest('GET', '/smartlock/' . rawurlencode((string)NUKI_LOCK_ID) . '/log', ['limit' => 30]);
+        $response = nukiRequest('GET', '/smartlock/' . rawurlencode(nukiLockId()) . '/log', ['limit' => 30]);
         $now = time();
 
         if ($response['ok'] && is_array($response['data'])) {
@@ -347,7 +424,7 @@ function nukiLog($newerThan = 0, $force = false) {
 
 /** Ältere Einträge für den Admin-Bereich, bis und mit dem Zeitpunkt $time. */
 function nukiLogUntil($time, $limit) {
-    $response = nukiRequest('GET', '/smartlock/' . rawurlencode((string)NUKI_LOCK_ID) . '/log', [
+    $response = nukiRequest('GET', '/smartlock/' . rawurlencode(nukiLockId()) . '/log', [
         'limit' => $limit,
         'toDate' => gmdate('Y-m-d\TH:i:s\Z', $time + 1), // Nuki rechnet mit Millisekunden
     ]);
@@ -548,7 +625,7 @@ function lastOperation(array $nukiEntries, $userId, $showNames) {
         if ((string)$appEntry['user_id'] === (string)$userId) {
             $last['mine'] = true;
         } elseif ($showNames) {
-            $last['who'] = logPersonName($appEntry);
+            $last['who'] = personName($appEntry);
         }
     }
 
@@ -569,11 +646,6 @@ function statusForDisplay(array $status, array $nukiEntries, $isAdmin) {
     ];
 }
 
-function logPersonName(array $entry) {
-    $scoutName = (string)($entry['scout_name'] ?? '');
-    return $scoutName !== '' ? $scoutName : (string)($entry['user_name'] ?? '');
-}
-
 // ---------------------------------------------------------------------
 // Öffnen und Schliessen
 // ---------------------------------------------------------------------
@@ -589,7 +661,7 @@ function startOperation($action, array $person) {
         'id' => bin2hex(random_bytes(8)),
         'time' => time(),
         'action' => $action,
-        'lock_id' => (string)NUKI_LOCK_ID,
+        'lock_id' => nukiLockId(),
         'state_before' => $isCurrent ? $stored['lock']['state'] : 'unknown',
     ] + $person;
 
@@ -597,10 +669,10 @@ function startOperation($action, array $person) {
     writeStore('last-operation', ['key' => nukiCacheKey(), 'time' => $operation['time']]);
 
     if (!appendLogEvent($operation['time'], $operation)) {
-        error_log('Das Log konnte nicht geschrieben werden. Ist der Ordner data/ beschreibbar?');
+        error_log('Das Log konnte nicht geschrieben werden. Ist der Ordner privat/data beschreibbar?');
     }
 
-    $response = nukiRequest('POST', '/smartlock/' . rawurlencode((string)NUKI_LOCK_ID) . '/action/' . $action);
+    $response = nukiRequest('POST', '/smartlock/' . rawurlencode(nukiLockId()) . '/action/' . $action);
 
     // Bei "timeout" kann der Befehl trotzdem angekommen sein. Dann zeigt der Zustand, was passiert ist.
     if (!$response['ok'] && $response['error'] !== 'timeout') {

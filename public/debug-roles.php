@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/../lib/app.php';
 
 if (!isDebugRolesEnabled()) {
     http_response_code(404);

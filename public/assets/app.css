@@ -29,6 +29,8 @@
     --muted: #6b6057;
     --line: #dfcdb8;
     --grey: #dccfbf;
+    --field: #fffdfa;
+    --field-line: #94826d;
 
     --side: 20px;
     --tabs-height: 62px;
@@ -47,6 +49,8 @@
         --muted: #bcae9f;
         --line: #4a3e34;
         --grey: #3d342c;
+        --field: #2b241f;
+        --field-line: #8d7d6d;
     }
 }
 
@@ -583,7 +587,7 @@ button {
 
 .segments {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, auto);
     margin-top: 16px;
     border-bottom: 1px solid var(--line);
 }
@@ -591,6 +595,7 @@ button {
 .segments button {
     min-height: 48px;
     border: 0;
+    padding: 0 4px;
     border-bottom: 5px solid transparent;
     background: none;
     color: var(--muted);
@@ -758,6 +763,265 @@ button {
     margin-top: 16px;
 }
 
+/* Einstellungen und Ersteinrichtung --------------------------------------- */
+
+.page h1:focus {
+    outline: none; /* bekommt den Fokus nur für Screenreader */
+}
+
+.rows {
+    margin-top: 18px;
+    border-top: 1px solid var(--line);
+    list-style: none;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 11px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.row > span:not(.row-mark) {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.row strong {
+    display: block;
+    font-weight: 600;
+}
+
+.row small,
+.choice small,
+.changes small {
+    display: block;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.row > .icon {
+    flex: none;
+    color: var(--muted);
+}
+
+/* In der Einrichtung: leerer Kreis = fehlt noch, Haken = erledigt */
+.row-mark {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--field-line);
+    border-radius: 50%;
+}
+
+.row-mark.is-ok {
+    border: 0;
+}
+
+.row-mark svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.back {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    margin: -14px 0 8px -7px;
+    padding: 0 12px 0 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+}
+
+.choice input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.choice.is-disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.field {
+    display: block;
+    margin-top: 20px;
+    font-weight: 600;
+}
+
+.field input,
+.field select {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 6px;
+    padding: 10px 14px;
+    border: 2px solid var(--field-line);
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+}
+
+.field input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+.steps {
+    margin: 16px 0 0;
+    padding-left: 1.4em;
+}
+
+.steps li + li {
+    margin-top: 8px;
+}
+
+.steps .facts {
+    margin: 4px 0 12px;
+}
+
+.address {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    -webkit-user-select: all;
+    user-select: all; /* ein Klick markiert alles, zum Kopieren */
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.changes {
+    margin-top: 14px;
+    list-style: none;
+}
+
+.changes li {
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+/* Übersicht direkt unter den drei Reitern: Dort ist schon eine Linie. */
+.segments ~ div .rows {
+    margin-top: 0;
+    border-top: 0;
+}
+
+.view.page#view-einstellung {
+    padding-bottom: 0; /* sonst schaut unter dem Speichern-Knopf die Liste hervor */
+}
+
+#view-einstellung > :last-child {
+    margin-bottom: 36px;
+}
+
+/* Bleibt bei langen Listen unten sichtbar. */
+.actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: 20px;
+    padding: 12px 0;
+    background: var(--paper);
+}
+
+.actions .button {
+    width: 100%;
+}
+
+.remove {
+    margin-top: 12px;
+}
+
+.notice-ok {
+    border-left-color: var(--green);
+}
+
+.page > .notice,
+.page > form,
+#settings > .notice,
+#view-einstellung > .notice,
+#view-einstellung > form {
+    margin-top: 16px;
+}
+
+.rows + .button,
+.page form .button,
+.page p + .button,
+.page .notice + .button,
+.remove .button {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.page form .notice,
+.actions .notice {
+    margin: 14px 0 0;
+}
+
+.actions .notice {
+    margin: 0 0 12px;
+}
+
+.actions .button.button {
+    margin-top: 0;
+}
+
+.setup {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 48px);
+}
+
+.setup > p,
+.setup #setup-list > p {
+    margin-top: 14px;
+}
+
+.setup .button {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.setup .button + .button {
+    margin-top: 12px;
+}
+
+.setup .actions .button {
+    margin-top: 0;
+}
+
 /* Quer gehaltenes Handy und Computer -------------------------------------- */
 
 @media (min-width: 700px) and (min-height: 600px) {
@@ -785,6 +1049,9 @@ button {
         max-height: 100%;
     }
 
+    .actions {
+        position: static; /* zu wenig Platz für einen festen Knopf */
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

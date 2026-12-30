@@ -7,22 +7,51 @@ Eine Web-App für Pfadi-Abteilungen: Leitende öffnen und schliessen ein Nuki-Sc
 - **Öffnen und Schliessen** mit Rückmeldung, ob es geklappt hat
 - **Zustand** des Schlosses (offen, geschlossen, blockiert, offline), **Batterie** und **letzte Bedienung**
 - **Eigener Verlauf** für jede Person
-- **Admin-Bereich** für eine MiData-Gruppe: Log aller Personen, Protokoll des Schlosses (auch von Hand oder am Keypad) und ein Selbsttest
+- **Admin-Bereich** mit dem Log aller Personen, dem Protokoll des Schlosses (auch von Hand oder am Keypad) und allen Einstellungen: berechtigte Gruppen, Admins, Schloss und Name
+- **Einrichtung im Browser**, ohne Dateien zu bearbeiten
 - **Installierbar** auf dem Home-Bildschirm von iPhone und Android, hell und dunkel
 
-Die App braucht keine Datenbank und kein Framework. Sie läuft auf normalem PHP-Webhosting.
+Die App braucht keine Datenbank. Sie läuft auf normalem PHP-Webhosting.
 
-## Voraussetzungen
+## Was du brauchst
 
-- Webhosting mit HTTPS und PHP 7.4 oder neuer, mit cURL und mbstring
-- ein MiData OAuth2 Client mit den Scopes `with_roles` und `groups`
-- ein Nuki-Schloss, das mit Nuki Web verbunden ist, und ein API-Token
+- ein **Webhosting** mit PHP 7.4 oder neuer (mit cURL und mbstring) und SSL-Zertifikat
+- eine eigene **Domain oder Subdomain** für die App, z. B. `schloss.meine-abteilung.ch`
+- ein **Nuki-Schloss**, das mit Nuki Web verbunden ist
+- einen **OAuth-Zugang zur MiData**. Den beantragst du bei der PBS, die Einrichtung zeigt dir, was du angeben musst: [MiData-Dokumentation](https://docu.scout.ch/de/documentation/article-15)
 
-## Einrichtung
+## Installieren
 
-1. `config.example.php` nach `config.php` kopieren und die Platzhalter ersetzen
-2. Dateien auf den Webserver laden (siehe [Upload](#upload))
-3. Als AL anmelden und unter **Admin, System** schauen, ob überall ein grüner Haken steht
+1. **Herunterladen:** Auf GitHub auf „Code“ und „Download ZIP“ klicken und die Datei entpacken.
+2. **Hochladen:** Lege auf dem Webserver einen neuen Ordner an, z. B. `schloss`. Lade mit deinem FTP-Programm die drei Ordner `public`, `lib` und `privat` hinein.
+3. **Domain einstellen:** Lass im Kundenbereich deines Hostings die Domain auf den Ordner `schloss/public` zeigen und schalte das SSL-Zertifikat ein.
+4. **Einrichten:** Öffne die Domain im Browser. Die Seite führt dich durch vier Schritte:
+   1. Code eingeben. Er liegt auf dem Webserver in `privat/EINRICHTUNGS-CODE.php`. So kann nur jemand die App einrichten, der Zugang zum Webserver hat.
+   2. Zugang zur MiData eintragen.
+   3. Mit dem eigenen MiData-Login anmelden.
+   4. Berechtigte Gruppen, Admins und Schloss auswählen.
+
+Danach wird der Code gelöscht, und es gilt nur noch das MiData-Login. Ein Standard-Passwort gibt es absichtlich nicht: Der Quellcode ist öffentlich, jeder könnte es nachlesen.
+
+**Nur `public` darf öffentlich sein.** In `privat` liegen Zugangsdaten und Log. Heisst der öffentliche Ordner bei deinem Hosting fix `public_html`, `httpdocs` oder ähnlich, lade den *Inhalt* von `public` dort hinein und `lib` und `privat` **daneben**, nicht hinein.
+
+### Eine neue Version einspielen
+
+Lade `public` und `lib` neu hoch und überschreibe die alten Dateien. Den Ordner `privat` auf dem Server nie löschen oder ersetzen. Siehst du danach noch die alte Version, warte eine Minute: Manche Hostings speichern PHP-Dateien kurz zwischen.
+
+## Einstellungen
+
+Admins finden sie in der App unter **Admin, Einstellungen**.
+
+| Einstellung | Gut zu wissen |
+|---|---|
+| Wer darf das Schloss bedienen? | Gruppen aus der MiData auswählen und Rollen ankreuzen, auf Wunsch auch für alle Untergruppen |
+| Wer ist Admin? | Admins sehen das ganze Log und ändern alle Einstellungen, auch wer das Schloss bedienen darf. Halte die Gruppe klein. Sich selbst aussperren geht nicht |
+| Nuki-Schloss | Token hinterlegen und Schloss auswählen. Die App zeigt nur das Log des gewählten Schlosses |
+| Name der App | steht auf der Login-Seite und unter dem Symbol auf dem Handy |
+| Letzte Änderungen | wer wann welche Einstellung geändert hat |
+
+Änderungen gelten sofort für alle, auch für Personen, die schon angemeldet sind. Wer sich in der MiData nur selbst registriert hat, bekommt nie automatisch Zugriff, auch nicht mit „Alle“.
 
 ### Nuki-Token
 
@@ -30,58 +59,28 @@ Den Token erstellst du auf [web.nuki.io](https://web.nuki.io) im Menü „API“
 
 | Recht | Wofür |
 |---|---|
-| Geräte bedienen (`smartlock.action`) | Öffnen und Schliessen |
 | Geräte ansehen (`smartlock.readOnly`) | Zustand und Batterie |
+| Geräte bedienen (`smartlock.action`) | Öffnen und Schliessen |
 | Aktivitätsprotokolle ansehen (`smartlock.log`) | Letzte Bedienung von Hand, Protokoll im Admin-Bereich |
 
-Fehlt ein Recht, funktioniert der Rest trotzdem. Unter **Admin, System** steht dann, was zu tun ist.
-Ändert jemand das Passwort bei Nuki Web, werden alle Tokens ungültig.
+Ändert jemand das Passwort bei Nuki Web, werden alle Tokens ungültig. Dann braucht es einen neuen.
 
-### Wer darf was?
+### Niemand kommt mehr in den Admin-Bereich?
 
-`ACCESS_RULES` legt fest, wer das Schloss bedienen darf, `ADMIN_RULES`, wer den Admin-Bereich sieht. Beide sind gleich aufgebaut:
+1. Lege auf dem Webserver im Ordner `privat` eine leere Datei mit dem Namen `neu-einrichten.txt` an.
+2. Öffne `setup.php` auf deiner Domain. Die App legt einen neuen Code an, und du kannst alles anpassen. Die bisherigen Einstellungen bleiben, und die App läuft für alle anderen weiter.
+3. Klicke am Schluss auf „Einrichtung abschliessen“. Vergisst du es, schliesst sie sich nach 24 Stunden von selbst.
 
-- `name`: frei wählbar
-- `layer_group_id`: Nummer der Gruppe in MiData (steht dort in der Adresszeile, z. B. `.../groups/4711`)
-- `include_subgroups`: `true`, wenn auch Rollen in Untergruppen zählen
-- `allowed_roles`: erlaubte Rollen mit ihrem deutschen Namen; eine leere Liste erlaubt alle Rollen der Gruppe. Das klappt auch, wenn MiData die Namen auf Französisch oder Italienisch liefert (`lib/role-names.php`)
+### Lieber mit einer Datei?
 
-Ohne `ADMIN_RULES` sehen Abteilungsleiter\*in, Abteilungsleiter\*in Stv, Heimverwalter\*in und Materialwart\*in den Admin-Bereich.
+Alle Einstellungen und zusätzlich die Texte der App lassen sich auch in `privat/config.php` festlegen. Die Vorlage ist `config.example.php`. Was Admins in der App ändern, geht vor diese Datei.
 
-Die App merkt sich die Anmeldung 7 Tage lang, prüft die Rollen aber alle 30 Minuten neu. Wer die Rolle verliert, hat also spätestens dann keinen Zugriff mehr. Beides lässt sich in der `config.php` ändern.
+## Sicherheit und Datenschutz
 
-## Upload
-
-1. `deploy.conf.example` nach `deploy.conf` kopieren und ausfüllen
-2. `./deploy.sh` ausführen (braucht `lftp`)
-
-| Befehl | Was passiert |
-|---|---|
-| `./deploy.sh` | Sichert den Stand auf dem Server nach `backups/`, zeigt die Änderungen, fragt nach und lädt hoch |
-| `./deploy.sh config` | Öffnet die `config.php` vom Server im Editor, prüft sie auf Tippfehler und lädt sie zurück |
-| `./deploy.sh schuetzen` | Einmalig: verschiebt Zugangsdaten und Log in einen Ordner ausserhalb der Website, falls das Hosting es erlaubt. In der Website bleibt eine `config.php`, die nur dorthin verweist |
-| `./deploy.sh zurueck backups/<ordner>` | Stellt eine Sicherung wieder her |
-
-`config.php` und das Log auf dem Server werden von `./deploy.sh` nie überschrieben.
-Siehst du nach dem Upload noch die alte Version, warte eine Minute: Manche Hostings speichern PHP-Dateien kurz zwischen.
-
-Lädst du von Hand hoch: alles ausser `dev/`, `deploy.*`, `backups/` und `config.example.php`. Lösche dabei `lock-control.php` von früheren Versionen, sonst lässt sich das Schloss am Log vorbei bedienen.
-
-## Lokal testen
-
-Benötigt `php-cli`, `php-curl` und `php-mbstring`.
-
-| Befehl | Was passiert |
-|---|---|
-| `./dev/start.sh` | App auf <http://localhost:8000>, MiData und Schloss simuliert |
-| `./dev/start.sh handy` | dasselbe, auch auf dem Handy im gleichen WLAN |
-| `./dev/start.sh einrichten` | Echtes Schloss auswählen: fragt nach dem Nuki-Token und speichert ihn in `dev/nuki.local.php` |
-| `./dev/start.sh echtes-schloss` | MiData simuliert, **echtes** Schloss |
-| `./dev/start.sh echtes-schloss handy` | dasselbe auf dem Handy im gleichen WLAN; das Login verlangt den Code aus dem Terminal |
-
-Auf Port 8001 gibt es ein Test-Pult: Dort schaltest du Störungen ein, z. B. „Motor blockiert“ oder „Batterie fast leer“.
-
-Der Ordner `dev/` gehört nicht auf den Webserver.
+- Anmelden geht nur über die MiData. Die App bleibt 7 Tage angemeldet, prüft die Rollen aber alle 30 Minuten neu. Wer die Rolle verliert, hat spätestens dann keinen Zugriff mehr. Vor jeder Änderung an den Einstellungen prüft sie die Admin-Rolle ganz frisch.
+- Nuki-Token und Client Secret bleiben auf dem Server. Die App zeigt sie nie an.
+- Zu jeder Bedienung speichert die App Name, Pfadiname, Zeit und Resultat. Jede Person sieht ihre eigenen Einträge, Admins sehen alle. Nach 365 Tagen werden die Einträge monatsweise gelöscht (`LOG_RETENTION_DAYS`).
+- Nuki kennt nur das Nuki-Konto der App, nicht die Person. Im Protokoll des Schlosses ordnet die App die Namen darum über Zeitpunkt und Bedienung zu. Verbindlich ist das Log unter „Personen“.
 
 ## Als App aufs Handy
 
@@ -90,44 +89,69 @@ Der Ordner `dev/` gehört nicht auf den Webserver.
 
 Die Anleitung steht auch in der App unter **Profil**.
 
-## Log und Datenschutz
-
-Zu jeder Bedienung speichert die App Name, Pfadiname, Zeit und Resultat. Jede Person sieht ihre eigenen Einträge, Admins sehen alle. Nach 365 Tagen werden die Einträge monatsweise gelöscht (`LOG_RETENTION_DAYS`).
-
-Log und Anmeldungen liegen im Ordner `data/`. Er ist vor dem Browser geschützt: durch eine `.htaccess` und dadurch, dass jede Log-Datei beim Aufrufen sofort abbricht. Noch besser liegt er ausserhalb des Webroots: `./deploy.sh schuetzen` erledigt das.
-
-Nuki kennt nur das Nuki-Konto der App, nicht die Person. Im Protokoll des Schlosses ordnet die App die Namen darum über Zeitpunkt und Bedienung zu. Verbindlich ist das Log unter „Personen“.
-
-Steht in der `config.php` ein anderes Schloss, zeigt die App nur dessen Log. Die Einträge des vorherigen bleiben gespeichert.
-
 ## Wenn etwas nicht geht
 
-- **Zustand „Unbekannt“ oder fehlende Batterie:** Unter **Admin, System** steht der Grund.
-- **„Kein Zugriff“, obwohl die Rolle stimmt:** `DEBUG_ROLES_ENABLED` auf `true` setzen und `debug-roles.php` öffnen. Danach wieder auf `false`.
+- **Zustand „Unbekannt“ oder fehlende Batterie:** Unter **Admin, Einstellungen** steht bei „Funktioniert alles?“ der Grund.
+- **„Kein Zugriff“, obwohl die Rolle stimmt:** In `privat/config.php` die Zeile `define('DEBUG_ROLES_ENABLED', true);` eintragen. Dann zeigt `debug-roles.php` der angemeldeten Person ihre Rollen und die Regeln. Danach wieder auf `false`.
 - **Der Zustand hinkt nach:** Die App fragt Nuki höchstens alle 30 Sekunden, weil Nuki darum bittet. Nach dem Öffnen oder Schliessen fragt sie sofort. Ein Tipp auf „Stand“ aktualisiert.
+- **„Die Einstellungen der App lassen sich nicht lesen“:** Die Datei `privat/data/settings.php` ist beschädigt. Der vorherige Stand liegt daneben in `settings-vorher.php`: diese Datei in `settings.php` umbenennen.
 
-## Aufbau
+## Für Fortgeschrittene
+
+### Hochladen mit einem Befehl
+
+`deploy.conf.example` nach `deploy.conf` kopieren und ausfüllen. Braucht `lftp`.
+
+| Befehl | Was passiert |
+|---|---|
+| `./deploy.sh` | Sichert den Stand auf dem Server nach `backups/`, zeigt die Änderungen, fragt nach und lädt hoch. `privat` bleibt unberührt |
+| `./deploy.sh zurueck backups/<ordner>` | Stellt eine Sicherung wieder her |
+
+### Lokal testen
+
+Braucht `php-cli`, `php-curl` und `php-mbstring`.
+
+| Befehl | Was passiert |
+|---|---|
+| `./dev/start.sh` | App auf <http://localhost:8000>, MiData und Schloss simuliert |
+| `./dev/start.sh neu` | frische Installation, zum Ausprobieren der Einrichtung |
+| `./dev/start.sh handy` | auch auf dem Handy im gleichen WLAN |
+| `./dev/start.sh einrichten` | Echtes Schloss auswählen: fragt nach dem Nuki-Token und speichert ihn in `dev/nuki.local.php` |
+| `./dev/start.sh echtes-schloss` | MiData simuliert, **echtes** Schloss |
+| `./dev/start.sh echtes-schloss handy` | dasselbe auf dem Handy im gleichen WLAN; das Login verlangt den Code aus dem Terminal |
+
+Auf Port 8001 gibt es ein Test-Pult: Dort schaltest du Störungen ein, z. B. „Motor blockiert“ oder „Batterie fast leer“.
+
+### Aufbau
 
 ```text
-index.php            Seite der App (Login, kein Zugriff, App)
-api.php              Schnittstelle zwischen Handy und Server
-auth.php             anmelden, abmelden
-auth/midata/         Rückkehr vom MiData-Login
-app.php              Grundgerüst: Einstellungen, Anmeldung
-lib/midata.php       Rollen und Regeln
-lib/nuki.php         Zustand, Batterie, Öffnen und Schliessen
-lib/log.php          Log
-lib/storage.php      geschützte Dateiablage
-assets/              Aussehen, Verhalten, Schrift, Symbole
-manifest.php, sw.js, offline.html   damit sich die Seite wie eine App verhält
-debug-roles.php      zeigt die geladenen MiData-Rollen
-dev/                 lokal testen
-deploy.sh            hochladen
+public/                 nur dieser Ordner ist öffentlich
+  index.php             Seite der App (Login, kein Zugriff, App)
+  setup.php             Ersteinrichtung
+  api.php               Schnittstelle zwischen Browser und Server
+  auth.php              anmelden, abmelden
+  auth/midata/          Rückkehr vom MiData-Login
+  debug-roles.php       zeigt die geladenen MiData-Rollen
+  manifest.php, sw.js, offline.html   damit sich die Seite wie eine App verhält
+  assets/               Aussehen, Verhalten, Schrift, Symbole
+lib/
+  app.php               Grundgerüst, Anmeldung
+  settings.php          Einstellungen aus dem Admin-Bereich
+  setup.php             Regeln der Ersteinrichtung
+  midata.php            Gruppen, Rollen, wer was darf
+  role-names.php, group-types.php   Rollen und Gruppen der MiData
+  nuki.php              Zustand, Batterie, Öffnen und Schliessen, Schloss auswählen
+  log.php               Log
+  storage.php           geschützte Dateiablage
+  page.php              Kopf der Seiten
+privat/                 Zugangsdaten, Einstellungen, Log
+dev/                    lokal testen, gehört nicht auf den Webserver
+deploy.sh               hochladen
 ```
 
-Die Farben stehen zuoberst in `assets/app.css`, die Symbole liegen in `assets/icons/`.
+Die Farben stehen zuoberst in `public/assets/app.css`, die Symbole liegen in `public/assets/icons/`.
 
 ## Lizenz
 
 GNU General Public License v3.0. Siehe `LICENSE`.
-Die Schrift [Signika](https://github.com/googlefonts/Signika) steht unter der SIL Open Font License. Siehe `assets/fonts/LICENSE-Signika.txt`.
+Die Schrift [Signika](https://github.com/googlefonts/Signika) steht unter der SIL Open Font License. Siehe `public/assets/fonts/LICENSE-Signika.txt`.

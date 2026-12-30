@@ -19,6 +19,8 @@ $people = [
     4 => ['Dario', 'Fremd', 'Dachs', 'Abteilungsleiter*in', 999, 'Andere Abteilung', 'andere Abteilung: kein Zugriff'],
     5 => ['Eva', 'Panne', 'Elster', 'Einheitsleiter*in', 300, 'Pfaditrupp', 'Störung beim Login: zuerst kein Zugriff, nach 10 Sekunden schon'],
     6 => ['Fritz', 'Haus', 'Fuchs', 'Heimverwalter*in', 12345, 'Test-Abteilung', 'Heimverwalter: nur Admin-Bereich, kein Schloss'],
+    7 => ['Gabi', 'Gast', 'Gecko', 'Leitung', 400, 'Hausgruppe', 'Leitung der Hausgruppe: kein Zugriff, bis man die Gruppe hinzufügt'],
+    8 => ['Hans', 'Heimlich', 'Hase', 'Selbstregistriert', 12345, 'Test-Abteilung', 'hat sich selbst eingetragen: nie Zugriff'],
 ];
 
 // Feste Kennung und italienischer Name, wie im echten MiData
@@ -27,6 +29,31 @@ $roleClasses = [
     'Einheitsleiter*in' => ['Group::Woelfe::Einheitsleitung', 'Capo muta'],
     'Heimverwalter*in' => ['Group::Abteilung::Heimverwaltung', 'Amministratore di casa'],
     'Pfadi' => ['Group::Pfadi::Pfadi', 'Esploratore'],
+    'Leitung' => ['Group::InternesAbteilungsGremium::Leitung', 'Direzione'],
+    'Selbstregistriert' => ['Group::Abteilung::Selbstregistriert', 'Autoregistrato'],
+];
+
+// Gruppen: Name, Art, Kennung, übergeordnete Gruppe
+$groups = [
+    1 => ['Pfadibewegung Test', 'Bund', 'Bund', null],
+    12345 => ['Test-Abteilung', 'Abteilung', 'Abteilung', 1],
+    999 => ['Andere Abteilung', 'Abteilung', 'Abteilung', 1],
+    200 => ['Wolfsmeute', 'Wölfe', 'Woelfe', 12345],
+    300 => ['Pfaditrupp', 'Pfadi', 'Pfadi', 12345],
+    400 => ['Hausgruppe', 'Internes Gremium', 'InternesAbteilungsGremium', 12345],
+    500 => ['<b>Vorstand</b> & Co.', 'Gremium', 'AbteilungsGremium', 12345],
+];
+$groupRoles = [
+    'Bund' => ['MitarbeiterGs' => 'Mitarbeiter*in GS'],
+    'Abteilung' => [
+        'Abteilungsleitung' => 'Abteilungsleiter*in', 'AbteilungsleitungStv' => 'Abteilungsleiter*in Stv', 'Adressverwaltung' => 'Adressverwalter*in',
+        'Heimverwaltung' => 'Heimverwalter*in', 'Kassier' => 'Kassier*in', 'Materialwart' => 'Materialwart*in', 'Passivmitglied' => 'Passivmitglied',
+        'StufenleitungWoelfe' => 'Stufenleiter*in Wölfe', 'Selbstregistriert' => 'Selbstregistriert', 'NeueRolle' => 'Ganz neue Rolle',
+    ],
+    'Woelfe' => ['Einheitsleitung' => 'Einheitsleiter*in', 'Mitleitung' => 'Mitleiter*in', 'Leitwolf' => 'Leitwolf', 'Wolf' => 'Wolf'],
+    'Pfadi' => ['Einheitsleitung' => 'Einheitsleiter*in', 'Mitleitung' => 'Mitleiter*in', 'Leitpfadi' => 'Leitpfadi', 'Pfadi' => 'Pfadi'],
+    'InternesAbteilungsGremium' => ['Leitung' => 'Leitung', 'Mitglied' => 'Mitglied'],
+    'AbteilungsGremium' => ['Leitung' => 'Leiter*in', 'Mitglied' => 'Mitglied', 'Selbstregistriert' => 'Selbstregistriert'],
 ];
 
 $switches = [
@@ -194,6 +221,9 @@ if ($isMidata && !empty($on['midata'])) {
 }
 
 if ($path === '/oauth/token') {
+    if (($_POST['client_id'] ?? '') !== 'test' || ($_POST['client_secret'] ?? '') !== 'test') {
+        sendJson(['error' => 'invalid_client'], 401);
+    }
     $isRefresh = ($_POST['grant_type'] ?? '') === 'refresh_token';
     $given = (string)($isRefresh ? $_POST['refresh_token'] ?? '' : $_POST['code'] ?? '');
     $isValid = preg_match($isRefresh ? '/^refresh-(\d+)$/D' : '/^code-(\d+)/', $given, $m) && isset($people[(int)$m[1]]);
@@ -229,10 +259,40 @@ if (preg_match('#^/de/groups/(\d+)\.json$#', $path, $m)) {
     if ($groupId === 300 && time() - $world['outage'] < 10) {
         sendJson(['error' => 'Simulierte Störung'], 500);
     }
-    $parents = [200 => ['1', '12345', '200'], 300 => ['1', '12345', '300'], 999 => ['1', '999']];
+    if (!isset($groups[$groupId])) {
+        sendJson(['error' => 'not found'], 404);
+    }
+    $describe = function ($id) use ($groups) {
+        return ['id' => (string)$id, 'name' => $groups[$id][0], 'group_type' => $groups[$id][1]];
+    };
+    $hierarchy = [];
+    for ($id = $groupId; $id !== null; $id = $groups[$id][3]) {
+        array_unshift($hierarchy, $id);
+    }
+    $children = array_keys(array_filter($groups, function ($group) use ($groupId) {
+        return $group[3] === $groupId;
+    }));
+    [$name, $type, $class, $parent] = $groups[$groupId];
+    $roles = [];
+    foreach ($groupRoles[$class] as $role => $label) {
+        $roles[] = ['name' => $label, 'role_class' => 'Group::' . $class . '::' . $role];
+    }
+    $links = ['layer_group' => '12345', 'hierarchies' => array_map('strval', $hierarchy)];
+    if ($parent !== null) {
+        $links['parent'] = (string)$parent;
+    }
+    if ($children !== []) {
+        $links['children'] = array_map('strval', $children);
+    }
     sendJson([
-        'groups' => [['id' => (string)$groupId, 'type' => 'groups', 'links' => ['hierarchies' => $parents[$groupId] ?? ['1', (string)$groupId]]]],
-        'linked' => ['people' => [['first_name' => 'Kontakt', 'last_name' => 'Person', 'address' => 'Privatweg 7']]],
+        'groups' => [[
+            'id' => (string)$groupId, 'type' => 'groups', 'group_type' => $type, 'layer' => in_array($class, ['Abteilung', 'Bund'], true),
+            'name' => $name, 'available_roles' => $roles, 'links' => $links,
+        ]],
+        'linked' => [
+            'people' => [['id' => '77', 'first_name' => 'Kontakt', 'last_name' => 'Person', 'address' => 'Privatweg 7']],
+            'groups' => array_map($describe, array_values(array_unique(array_merge($hierarchy, $children)))),
+        ],
     ]);
 }
 
@@ -240,7 +300,11 @@ if (preg_match('#^/de/groups/(\d+)\.json$#', $path, $m)) {
 // Nuki
 // ---------------------------------------------------------------------
 
-$lockNames = [1 => 'Leitenden-Raum', 2 => 'Test-Schloss'];
+$lockNames = [1 => 'Leitenden-Raum', 2 => 'Test-Schloss', 3 => 'Klingel', 5 => 'Materialraum'];
+
+// Welcher Token sieht welche Geräte?
+$tokens = ['test' => [1, 2, 3], 'zweiter-token' => [5], 'langer-geheimer-token-1234567890-wxyz' => [1, 2], 'nur-klingel' => [3], 'leeres-konto' => []];
+$token = preg_replace('/^Bearer /', '', $_SERVER['HTTP_AUTHORIZATION'] ?? '');
 
 /** Ein Schloss, so wie es die Nuki Web API liefert. */
 function describeSmartlock($id, $world) {
@@ -249,7 +313,7 @@ function describeSmartlock($id, $world) {
     $pending = $world['pending'];
     $moving = $pending && time() - $pending['time'] >= 1;
     return [
-        'smartlockId' => $id, 'accountId' => 1, 'type' => 4, 'authId' => 2, 'name' => $lockNames[$id] ?? 'Schloss', 'favorite' => true,
+        'smartlockId' => $id, 'accountId' => 1, 'type' => $id === 3 ? 2 : 4, 'authId' => 2, 'name' => $lockNames[$id] ?? 'Schloss', 'favorite' => true,
         'state' => [
             'mode' => 2, 'state' => $moving ? ($pending['action'] === 1 ? 2 : 4) : $world['state'], 'trigger' => 0,
             'lastAction' => $world['log'][0]['action'], 'batteryCritical' => !empty($on['batterie']), 'batteryCharging' => false,
@@ -261,12 +325,15 @@ function describeSmartlock($id, $world) {
 }
 
 if ($path === '/smartlock') {
-    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test' || !empty($on['token']) || !empty($on['ohne_status'])) {
+    if (!empty($on['weg'])) {
+        sendJson(['detailMessage' => 'Simulierte Störung'], 503);
+    }
+    if (!isset($tokens[$token]) || !empty($on['token']) || !empty($on['ohne_status'])) {
         sendJson(['detailMessage' => 'Your access token is not authorized'], 401);
     }
     sendJson(array_map(function ($id) use ($world) {
         return describeSmartlock($id, $world);
-    }, array_keys($lockNames)));
+    }, $tokens[$token]));
 }
 
 if (preg_match('#^/smartlock/(\d+)(/.*)?$#', $path, $m)) {
@@ -282,8 +349,11 @@ if (preg_match('#^/smartlock/(\d+)(/.*)?$#', $path, $m)) {
         header('Retry-After: 20');
         sendJson(['detailMessage' => 'Too many requests'], 429);
     }
-    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test' || !empty($on['token'])) {
+    if (!isset($tokens[$token]) || !empty($on['token'])) {
         sendJson(['detailMessage' => 'Your access token is not authorized'], 401);
+    }
+    if (!in_array((int)$m[1], $tokens[$token], true)) {
+        sendJson(['detailMessage' => 'Not found'], 404);
     }
 
     if ($isAction && preg_match('#^/action/(unlock|lock)$#', $rest, $a)) {
