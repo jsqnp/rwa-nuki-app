@@ -15,11 +15,11 @@
 // define('HITOBITO_BASE_URL', 'https://db.scout.ch');   // Testumgebung: https://pbs.puzzle.ch
 // define('HITOBITO_CLIENT_ID', 'YOUR_HITOBITO_CLIENT_ID');
 // define('HITOBITO_CLIENT_SECRET', 'YOUR_HITOBITO_CLIENT_SECRET');
-// define('REDIRECT_URI', 'https://example.org/auth/midata/index.php');
+// define('REDIRECT_URI', 'https://example.org/auth/midata/index.php');   // genau wie in der MiData eingetragen
 
 // ---------------------------------------------------------------------
 // Nuki Web API
-// Der Token braucht diese Rechte: Geräte ansehen, Geräte bedienen, Aktivitätsprotokolle ansehen.
+// Der Token braucht diese Rechte: Geräte anzeigen, Geräte bedienen, Protokoll ansehen und Benachrichtigungen erhalten.
 // ---------------------------------------------------------------------
 // define('NUKI_API_TOKEN', 'YOUR_NUKI_API_TOKEN');
 // define('NUKI_LOCK_ID', 'YOUR_NUKI_LOCK_ID');

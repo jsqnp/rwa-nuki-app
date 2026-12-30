@@ -861,6 +861,16 @@ button {
     cursor: pointer;
 }
 
+.choices {
+    margin-top: 6px;
+}
+
+.choice > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .choice input {
     flex: none;
     width: 24px;

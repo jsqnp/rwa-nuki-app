@@ -71,6 +71,7 @@ $switches = [
     'abbruch' => 'Befehl kommt an, aber Nuki meldet eine Zeitüberschreitung',
     'midata' => 'MiData ist gestört',
     'sprache' => 'MiData liefert die Rollennamen auf Italienisch',
+    'adresse' => 'In der MiData ist die Redirect URI ohne „/index.php“ eingetragen',
     'rolle' => 'Allen die Rollen wegnehmen',
 ];
 
@@ -187,10 +188,17 @@ if ($path === '/') {
 // MiData
 // ---------------------------------------------------------------------
 
+// Wie die echte MiData: Es geht nur mit genau der eingetragenen Adresse.
+$registeredUri = empty($on['adresse']) ? '#/auth/midata(/|/index\.php)?$#D' : '#/auth/midata$#D';
+
 if ($path === '/oauth/authorize') {
     header('Content-Type: text/html; charset=utf-8');
     echo '<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>Test-MiData</title>';
     echo '<body style="font-family:sans-serif;max-width:560px;margin:32px auto;padding:0 16px"><h1>Test-MiData</h1>';
+    if (!isset($_GET['pin']) && !preg_match($registeredUri, (string)($_GET['redirect_uri'] ?? ''))) {
+        echo '<p>Der Weiterleitungs-URI in der Anfrage ist ungültig.</p>';
+        exit;
+    }
     if ($loginCode !== '') {
         $given = preg_replace('/\D/', '', (string)($_GET['pin'] ?? ''));
         if (!hash_equals($loginCode, $given)) {
@@ -226,7 +234,8 @@ if ($path === '/oauth/token') {
     }
     $isRefresh = ($_POST['grant_type'] ?? '') === 'refresh_token';
     $given = (string)($isRefresh ? $_POST['refresh_token'] ?? '' : $_POST['code'] ?? '');
-    $isValid = preg_match($isRefresh ? '/^refresh-(\d+)$/D' : '/^code-(\d+)/', $given, $m) && isset($people[(int)$m[1]]);
+    $isValid = preg_match($isRefresh ? '/^refresh-(\d+)$/D' : '/^code-(\d+)/', $given, $m) && isset($people[(int)$m[1]])
+        && ($isRefresh || preg_match($registeredUri, (string)($_POST['redirect_uri'] ?? '')));
     if (!$isValid || (!$isRefresh && !hash_equals(loginTicket((int)$m[1]), $given))) {
         sleep(1); // Raten lohnt sich nicht.
         sendJson(['error' => 'invalid_grant'], 400);

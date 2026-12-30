@@ -87,7 +87,7 @@ function deviceLogPage($before) {
 
 function describeLogProblem($error) {
     if ($error === 'forbidden') {
-        return 'Dem Nuki-Token fehlt das Recht, Aktivitätsprotokolle zu lesen. Unter „Einstellungen“ steht, wie du es ergänzt.';
+        return 'Dem Nuki-Token fehlt das Recht „Protokoll ansehen und Benachrichtigungen erhalten“. Unter „Einstellungen“ steht, wie du es ergänzt.';
     }
     return describeNukiError($error);
 }
@@ -98,7 +98,7 @@ function systemReport() {
     $log = nukiLog(time() - 5, true);
     $lock = $status['lock'];
     $newToken = 'Erstelle auf web.nuki.io im Menü „API“ einen neuen Token und hinterlege ihn oben unter „Nuki-Schloss“.';
-    $rights = 'Er braucht diese Rechte: Geräte ansehen, Geräte bedienen, Aktivitätsprotokolle ansehen.';
+    $rights = 'Er braucht diese Rechte: Geräte anzeigen, Geräte bedienen, Protokoll ansehen und Benachrichtigungen erhalten.';
     $checks = [];
 
     if ($status['error'] === null) {

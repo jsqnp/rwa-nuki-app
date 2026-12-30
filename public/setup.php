@@ -14,10 +14,9 @@ header('Cache-Control: no-store');
 $problems = setupProblems();
 $isOpen = $problems === [] && openSetupCode() !== null;
 $error = '';
+$form = is_string($_POST['form'] ?? null) ? $_POST['form'] : '';
 
 if ($isOpen && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $form = (string)($_POST['form'] ?? '');
-
     if (!isCsrfValid($_POST['csrf'] ?? '')) {
         $error = 'Die Seite war zu lange offen. Versuche es nochmals.';
     } elseif ($form === 'code') {
@@ -30,6 +29,11 @@ if ($isOpen && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($error === '') {
             redirect(appUrl('setup.php'));
         }
+    } elseif ($form === 'redirect' && isSetupPerson() && isMidataSetUp()) {
+        $error = (string)saveRedirectUri($_POST['redirect'] ?? null);
+        if ($error === '') {
+            redirect(appUrl('setup.php?adresse=gespeichert'));
+        }
     }
 }
 
@@ -40,7 +44,7 @@ if ($problems !== []) {
     http_response_code(404);
 } elseif (!isSetupPerson()) {
     $step = 'code';
-} elseif (!isMidataSetUp() || $error !== '' || ($_GET['schritt'] ?? '') === 'midata') {
+} elseif (!isMidataSetUp() || ($error !== '' && $form !== 'redirect') || ($_GET['schritt'] ?? '') === 'midata') {
     $step = 'midata';
 } elseif (!isLoggedIn()) {
     $step = 'login';
@@ -59,6 +63,11 @@ $csrfField = '<input type="hidden" name="csrf" value="' . e(csrfToken()) . '">';
 /** Was die Person eingegeben hat, sonst der gespeicherte Wert. */
 function formValue($name, $saved) {
     return e(is_string($_POST[$name] ?? null) ? $_POST[$name] : $saved);
+}
+
+/** Lange Adressen brechen so nach einem Schrägstrich um, nicht mitten im Wort. */
+function addressHtml($address) {
+    return preg_replace('#(?<=[^/:])/(?=[^/])#', '/<wbr>', e($address));
 }
 
 renderPageStart('App einrichten', 'view-setup');
@@ -101,9 +110,10 @@ renderPageStart('App einrichten', 'view-setup');
         <li>Fülle den OAuth-Antrag aus. Den Link dazu findest du bei der <a href="https://docu.scout.ch/de/documentation/article-15" target="_blank" rel="noopener">MiData-Dokumentation</a>.</li>
         <li>Gib im Antrag diese Angaben an:
             <dl class="facts">
-                <div><dt>Redirect URI</dt><dd class="address"><?= e(setupRedirectUri()) ?></dd></div>
+                <div><dt>Redirect URI</dt><dd class="address"><?= addressHtml(setupRedirectUri()) ?></dd></div>
                 <div><dt>Scopes</dt><dd class="address">with_roles, groups</dd></div>
             </dl>
+            Hast du schon einen Zugang mit einer anderen Redirect URI? Die kannst du im nächsten Schritt auswählen.
         </li>
         <li>Du bekommst eine Client ID und ein Client Secret. Trage beides unten ein.</li>
     </ol>
@@ -137,11 +147,24 @@ renderPageStart('App einrichten', 'view-setup');
     <h1>Jetzt anmelden</h1>
     <p class="intro">Schritt 3 von 4</p>
     <?php if ($loginMessage !== ''): ?><p class="notice notice-error" role="alert"><?= e($loginMessage) ?></p><?php endif; ?>
+    <?php if ($error !== ''): ?><p class="notice notice-error" role="alert"><?= e($error) ?></p><?php endif; ?>
+    <?php if (isset($_GET['adresse'])): ?><p class="notice" role="status">Adresse übernommen. Melde dich jetzt nochmals an.</p><?php endif; ?>
     <p>Melde dich mit deinem eigenen MiData-Login an. Danach kannst du deine Gruppen auswählen.</p>
     <a class="button button-main" href="auth.php?action=login">Mit MiData anmelden</a>
-    <h2>Meldet die MiData einen Fehler?</h2>
-    <p>Dann ist dort wahrscheinlich eine andere Redirect URI eingetragen. Richtig ist genau diese:</p>
-    <p class="address"><?= e(setupRedirectUri()) ?></p>
+
+    <h2>„Weiterleitungs-URI ungültig“?</h2>
+    <p>Meldet die MiData das, ist dort eine andere Redirect URI eingetragen. Wähle hier die, die in der MiData steht:</p>
+    <form method="post" action="setup.php">
+        <?= $csrfField ?>
+        <input type="hidden" name="form" value="redirect">
+        <div class="choices" role="radiogroup" aria-label="Redirect URI in der MiData">
+            <?php foreach (redirectUris() as $number => $uri): ?>
+                <label class="choice"><input type="radio" name="redirect" value="<?= $number ?>"<?= $uri === setupRedirectUri() ? ' checked' : '' ?>><span><?= addressHtml($uri) ?></span></label>
+            <?php endforeach; ?>
+        </div>
+        <button type="submit" class="button button-quiet">Adresse übernehmen</button>
+    </form>
+    <p>Steht dort eine ganz andere, bitte die PBS, die erste einzutragen.</p>
     <p><a href="setup.php?schritt=midata">MiData-Angaben ändern</a></p>
 
 <?php else: ?>

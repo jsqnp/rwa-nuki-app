@@ -55,13 +55,13 @@ Admins finden sie in der App unter **Admin, Einstellungen**.
 
 ### Nuki-Token
 
-Den Token erstellst du auf [web.nuki.io](https://web.nuki.io) im Menü „API“. Er braucht diese Rechte:
+Den Token erstellst du auf [web.nuki.io](https://web.nuki.io) im Menü „API“. Er braucht nur diese drei Rechte, entferne alle anderen Häkchen. Als Zweck passt „Persönliche Nutzung“.
 
 | Recht | Wofür |
 |---|---|
-| Geräte ansehen (`smartlock.readOnly`) | Zustand und Batterie |
+| Geräte anzeigen (`smartlock.readOnly`) | Zustand und Batterie |
 | Geräte bedienen (`smartlock.action`) | Öffnen und Schliessen |
-| Aktivitätsprotokolle ansehen (`smartlock.log`) | Letzte Bedienung von Hand, Protokoll im Admin-Bereich |
+| Protokoll ansehen und Benachrichtigungen erhalten (`smartlock.log`) | Letzte Bedienung von Hand, Protokoll im Admin-Bereich |
 
 Ändert jemand das Passwort bei Nuki Web, werden alle Tokens ungültig. Dann braucht es einen neuen.
 
@@ -94,6 +94,7 @@ Die Anleitung steht auch in der App unter **Profil**.
 - **Zustand „Unbekannt“ oder fehlende Batterie:** Unter **Admin, Einstellungen** steht bei „Funktioniert alles?“ der Grund.
 - **„Kein Zugriff“, obwohl die Rolle stimmt:** In `privat/config.php` die Zeile `define('DEBUG_ROLES_ENABLED', true);` eintragen. Dann zeigt `debug-roles.php` der angemeldeten Person ihre Rollen und die Regeln. Danach wieder auf `false`.
 - **Der Zustand hinkt nach:** Die App fragt Nuki höchstens alle 30 Sekunden, weil Nuki darum bittet. Nach dem Öffnen oder Schliessen fragt sie sofort. Ein Tipp auf „Stand“ aktualisiert.
+- **Die MiData meldet „Der Weiterleitungs-URI in der Anfrage ist ungültig“:** In der MiData ist eine andere Redirect URI eingetragen, als die App schickt. Gehe in der Einrichtung zurück zu „Jetzt anmelden“ und wähle dort die eingetragene Adresse aus. Ist die Einrichtung schon abgeschlossen, öffne sie zuerst wieder, siehe [Niemand kommt mehr in den Admin-Bereich?](#niemand-kommt-mehr-in-den-admin-bereich)
 - **„HTTP 403“ beim Speichern oder Einrichten:** Die Firewall des Webservers hat die Anfrage blockiert, oft heisst sie „ModSecurity“. Bitte den Support deines Hostings, die Domain von der Regel auszunehmen, die anschlägt.
 - **„Die Einstellungen der App lassen sich nicht lesen“:** Die Datei `privat/data/settings.php` ist beschädigt. Der vorherige Stand liegt daneben in `settings-vorher.php`: diese Datei in `settings.php` umbenennen.
 

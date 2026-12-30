@@ -410,7 +410,7 @@
             element('ol', { class: 'steps' },
                 element('li', {}, 'Melde dich auf ', element('a', { href: 'https://web.nuki.io', target: '_blank', rel: 'noopener' }, 'web.nuki.io'), ' an.'),
                 element('li', {}, 'Öffne das Menü „API“ und erstelle einen API-Token.'),
-                element('li', {}, 'Gib ihm drei Rechte: Geräte ansehen, Geräte bedienen und Aktivitätsprotokolle ansehen.'),
+                element('li', {}, 'Kreuze nur diese drei Rechte an: „Geräte anzeigen“, „Geräte bedienen“ und „Protokoll ansehen und Benachrichtigungen erhalten“. Entferne alle anderen Häkchen.'),
                 element('li', {}, 'Kopiere den Token und füge ihn hier ein.')),
             element('form', { submit },
                 element('label', { class: 'field' }, 'Token', field),
@@ -441,7 +441,7 @@
         return [
             element('h1', {}, 'Welches Schloss?'),
             element('p', { class: 'intro' }, 'Danach bedienen alle mit der App dieses Schloss.'),
-            canReadLog ? null : notice('Dem Token fehlt das Recht „Aktivitätsprotokolle ansehen“. Die App läuft trotzdem, zeigt aber nicht, was von Hand oder am Keypad passiert.', true),
+            canReadLog ? null : notice('Dem Token fehlt das Recht „Protokoll ansehen und Benachrichtigungen erhalten“. Die App läuft trotzdem, zeigt aber nicht, was von Hand oder am Keypad passiert.', true),
             element('form', { submit },
                 ...locks.map((lock) => choice('radio', 'lock', lock.name, lock.text + ', Nummer ' + lock.id, lock.id === selected, () => { selected = lock.id; }, !lock.usable)),
                 messageBox, saveButton),

@@ -182,13 +182,38 @@ function midataSites() {
     return $sites;
 }
 
-/** Die Adresse, an die MiData nach dem Login zurückschickt. Sie muss genau so in der MiData stehen. */
-function setupRedirectUri() {
+/**
+ * An diese Adressen kann die MiData nach dem Login zurückschicken, sie führen alle zur App. Die MiData
+ * verlangt aber genau die, die dort eingetragen ist. Die erste geht auf jedem Webserver.
+ */
+function redirectUris() {
     $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
     $site = (isHttps() ? 'https://' : 'http://') . $host;
+    $folder = $site . appUrl('auth/midata');
+    $uris = [$folder . '/index.php', $folder, $folder . '/'];
+
+    // Eine besondere Adresse aus der config.php bleibt, ausser die App ist auf eine andere Domain umgezogen.
     $current = (string)setting('REDIRECT_URI', '');
-    // Eine gespeicherte Adresse bleibt, ausser die App ist auf eine andere Domain umgezogen.
-    return strpos($current, $site . '/') === 0 ? $current : $site . appUrl('auth/midata/index.php');
+    if (strpos($current, $site . '/') === 0 && !in_array($current, $uris, true)) {
+        $uris[] = $current;
+    }
+    return $uris;
+}
+
+/** Die Adresse, die jetzt gilt. */
+function setupRedirectUri() {
+    $uris = redirectUris();
+    $current = (string)setting('REDIRECT_URI', '');
+    return in_array($current, $uris, true) ? $current : $uris[0];
+}
+
+/** Merkt sich, welche Adresse in der MiData eingetragen ist. Gibt null oder eine Fehlermeldung zurück. */
+function saveRedirectUri($number) {
+    $uri = is_string($number) ? (redirectUris()[$number] ?? null) : null;
+    if ($uri === null) {
+        return 'Wähle zuerst eine Adresse aus.';
+    }
+    return saveSettings(storedSettings()['version'], ['REDIRECT_URI' => $uri], 'Einrichtung: Redirect URI geändert');
 }
 
 /** Schliesst die Einrichtung ab. Gibt null oder eine Fehlermeldung zurück. */
